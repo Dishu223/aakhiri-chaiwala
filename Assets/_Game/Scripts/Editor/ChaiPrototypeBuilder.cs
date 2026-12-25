@@ -231,8 +231,13 @@ namespace ChaiThela.EditorTools
             BuildJug(root.transform, ToolKind.MilkJug, "Milk Jug", GamePalette.ChaiMilk, new Vector3(-0.82f, 0.98f, -0.18f));
             BuildJug(root.transform, ToolKind.WaterJug, "Water Jug", GamePalette.ChaiWater, new Vector3(-0.82f, 0.98f, 0.14f));
 
-            // Teaspoon resting on the steel deck
-            BuildSpoon(root.transform, steelMat, new Vector3(-0.18f, 1.00f, 0.16f));
+            // Contrasting woven Tea-Cloth Runner under the spoon so the spoon pops cleanly!
+            ProceduralMeshFactory.MakePrimitive("Cloth_CounterRunner", PrimitiveType.Cube,
+                GamePalette.MakeToon("Mat_CounterCloth", GamePalette.RoyalTeal, 0.16f, 0.04f, 0.002f),
+                root.transform, new Vector3(-0.16f, 0.985f, 0.16f), Vector3.zero, new Vector3(0.32f, 0.012f, 0.28f));
+
+            // Clearly visible brass-handled Tea Spoon sitting atop the contrasting cloth runner!
+            BuildSpoon(root.transform, brassMat, steelMat, new Vector3(-0.16f, 1.008f, 0.16f));
 
             return tc;
         }
@@ -324,13 +329,16 @@ namespace ChaiThela.EditorTools
             patila.LiquidRenderer = liq.GetComponent<Renderer>();
             patila.SteamParticles = ps;
 
-            // Rotary Gas Knob on front of stove
+            // Rotary Gas Knob on front of stove with painted white dial line!
             var knobGo = new GameObject("GasKnob");
             knobGo.transform.SetParent(stove.transform, false);
             knobGo.transform.localPosition = new Vector3(0.11f, 0.042f, -0.18f);
             var knobVis = ProceduralMeshFactory.MakePrimitive("KnobCap", PrimitiveType.Cylinder,
                 GamePalette.MakeToon("Mat_GasKnob", GamePalette.Vermilion),
                 knobGo.transform, Vector3.zero, new Vector3(90, 0, 0), new Vector3(0.055f, 0.022f, 0.055f));
+            ProceduralMeshFactory.MakePrimitive("DialLine", PrimitiveType.Cube,
+                GamePalette.MakeToon("Mat_DialLine", GamePalette.UiParchment),
+                knobVis.transform, new Vector3(0f, 1.05f, 0.24f), Vector3.zero, new Vector3(0.16f, 0.22f, 0.55f));
             var kCol = knobGo.AddComponent<BoxCollider>();
             kCol.size = new Vector3(0.10f, 0.10f, 0.08f);
             var knob = knobGo.AddComponent<GasKnob>();
@@ -458,20 +466,20 @@ namespace ChaiThela.EditorTools
             tray.HeldLocalRot = new Vector3(12f, 0f, 0f);
         }
 
-        private static void BuildSpoon(Transform parent, Material steelMat, Vector3 pos)
+        private static void BuildSpoon(Transform parent, Material brassMat, Material steelMat, Vector3 pos)
         {
             var go = new GameObject("Prop_Spoon_Tea");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
             go.AddComponent<BlenderAssetSlot>().AssetName = "Prop_Spoon_Tea";
 
-            ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, steelMat, go.transform, Vector3.zero, new Vector3(0, 22, 0), new Vector3(0.018f, 0.008f, 0.18f));
-            ProceduralMeshFactory.MakePrimitive("Bowl", PrimitiveType.Sphere, steelMat, go.transform, new Vector3(-0.032f, 0.002f, -0.095f), Vector3.zero, new Vector3(0.045f, 0.016f, 0.068f));
-            var scoop = ProceduralMeshFactory.MakePrimitive("ScoopMound", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_SpoonScoop", GamePalette.ChaiPattiDark), go.transform, new Vector3(-0.032f, 0.016f, -0.095f), Vector3.zero, new Vector3(0.036f, 0.022f, 0.044f));
+            ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, brassMat, go.transform, Vector3.zero, new Vector3(0, 22, 0), new Vector3(0.028f, 0.014f, 0.22f));
+            ProceduralMeshFactory.MakePrimitive("Bowl", PrimitiveType.Sphere, steelMat, go.transform, new Vector3(-0.042f, 0.004f, -0.115f), Vector3.zero, new Vector3(0.062f, 0.024f, 0.088f));
+            var scoop = ProceduralMeshFactory.MakePrimitive("ScoopMound", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_SpoonScoop", GamePalette.ChaiPattiDark), go.transform, new Vector3(-0.042f, 0.022f, -0.115f), Vector3.zero, new Vector3(0.045f, 0.026f, 0.055f));
             scoop.SetActive(false);
 
             var col = go.AddComponent<BoxCollider>();
-            col.size = new Vector3(0.11f, 0.06f, 0.25f);
+            col.size = new Vector3(0.14f, 0.08f, 0.28f);
             var rb = go.AddComponent<Rigidbody>();
             rb.isKinematic = true;
 
@@ -636,9 +644,16 @@ namespace ChaiThela.EditorTools
 
         private static void BuildStarterFurnitureAndTools(Transform thela, Vector3 stallPos)
         {
-            // 2 movable iconic Indian red plastic stools (flanking the customer side, clear of queue center!)
+            // 2 movable iconic Indian red plastic stools + 1 folding chair (all claimable SeatSpots!)
             BuildPlasticStool("Furn_PlasticStool_1", stallPos + new Vector3(-2.05f, 0f, -1.75f));
             BuildPlasticStool("Furn_PlasticStool_2", stallPos + new Vector3(2.05f, 0f, -1.75f));
+            var starterChair = ExpandedFurnitureLights.BuildFoldingChair(null, stallPos + new Vector3(-0.95f, 0f, -2.0f));
+            starterChair.AddComponent<BoxCollider>().size = new Vector3(0.46f, 0.84f, 0.46f);
+            starterChair.GetComponent<BoxCollider>().center = new Vector3(0, 0.42f, 0);
+            starterChair.AddComponent<Rigidbody>().isKinematic = true;
+            var cg = starterChair.AddComponent<GrabbableItem>();
+            cg.Kind = ToolKind.Furniture; cg.DisplayName = "Folding Chair"; cg.PlaceableOnFloor = true;
+            starterChair.AddComponent<SeatSpot>().SeatHeight = 0.46f;
             // 1 movable tea table beside the stools
             BuildTeaTable("Furn_TeaTable_1", stallPos + new Vector3(-2.45f, 0f, -1.05f));
 
@@ -703,6 +718,7 @@ namespace ChaiThela.EditorTools
             grab.DisplayName = "Plastic Stool";
             grab.PlaceableOnFloor = true;
             grab.HeldLocalPos = new Vector3(0.0f, -0.35f, 0.92f);
+            go.AddComponent<SeatSpot>().SeatHeight = 0.42f;
         }
 
         private static void BuildTeaTable(string name, Vector3 pos)
@@ -1036,14 +1052,14 @@ namespace ChaiThela.EditorTools
             (string keys, string desc)[] rows =
             {
                 ("WASD / LShift", "Walk around the Chauraha  ·  Hold Left Shift to sprint"),
-                ("1 / 2 / Scroll", "Switch Right & Left hand (empty cups stack up to 6!)"),
-                ("E / Left Click", "Grab, scoop w/ Spoon, crush in Mortar, pour, swing Broom"),
-                ("Q / Right Click", "Place held item anywhere with preview (Tray, Cups, Stools)"),
+                ("E", "Interact ONLY button (grab, scoop, crush, pour, serve, sit)"),
+                ("R / Hold R", "Tap R: pick full cup stack · Hold R: pick exact # of cups"),
+                ("1 / 2 / Scroll", "Switch Right & Left hand (1 filled cup per hand)"),
+                ("Q  ·  Z / X", "Place item at real hologram preview · Rotate in-place!"),
+                ("Left Click", "Broom swing attack / Water pipe spray / Stop timing bar"),
                 ("G", "Toss held item with physics"),
-                ("Space / Click", "Stop the gold timing needle while brewing chai"),
-                ("Tab / P", "Chai Phone (Ghadi, Sleep, KiranaKart Delivery, Hisab)"),
-                ("I / Storage", "Open Thela Underside Storage Grid Inventory"),
-                ("C  /  M", "Decor & Lights drawer  ·  Move / Push the whole Thela!")
+                ("I / Tab / C", "Underside Storage · Phone & Delivery · Decor & Furniture"),
+                ("M", "Move / Push the whole Thela (customers follow you!)")
             };
             for (int i = 0; i < rows.Length; i++)
             {
@@ -1381,7 +1397,7 @@ namespace ChaiThela.EditorTools
         {
             var panel = UIThemeFactory.CreatePanel("CosmeticsDrawer", parent,
                 new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.96f),
-                new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(320, 602), true, 18);
+                new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(320, 710), true, 18);
             UIThemeFactory.AddBrassBorder(panel, GamePalette.UiBrass, 2.4f, 18);
             panel.gameObject.AddComponent<CanvasGroup>();
 
@@ -1448,7 +1464,7 @@ namespace ChaiThela.EditorTools
                 int slotIdx = i;
                 var rowRt = UIThemeFactory.CreatePanel($"Tog_{i}", panel, GamePalette.UiParchment,
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2(0, 174 - i * 44), new Vector2(288, 38), false, 10);
+                    new Vector2(0, 224 - i * 40), new Vector2(288, 35), false, 10);
                 var rowBg = rowRt.GetComponent<Image>();
                 var rowBorder = UIThemeFactory.AddBrassBorder(rowRt, GamePalette.UiBrass, 1.5f, 10);
 
@@ -1485,12 +1501,11 @@ namespace ChaiThela.EditorTools
                 ui.CosmeticStatusPills[i] = pillTxt;
             }
 
-            UIThemeFactory.CreateDivider("PaintDiv", panel, GamePalette.UiBrass, new Vector2(0, -124), 282f, true);
+            UIThemeFactory.CreateDivider("PaintDiv", panel, GamePalette.UiBrass, new Vector2(0, -56), 282f, true);
 
-            // Fixed-anchor header (fixes previous 100x100 stretch overflow bug!)
-            UIThemeFactory.CreateFixedText("PHdr", panel, "PAINT SCHEME", 11, GamePalette.UiParchmentDark,
+            UIThemeFactory.CreateFixedText("PHdr", panel, "PAINT & CLOTH SCHEME", 11, GamePalette.UiParchmentDark,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0, -144), new Vector2(240, 20), TextAnchor.MiddleCenter, FontStyle.Bold);
+                new Vector2(0, -76), new Vector2(260, 20), TextAnchor.MiddleCenter, FontStyle.Bold);
 
             (string label, Color col, int idx)[] paints =
             {
@@ -1505,20 +1520,43 @@ namespace ChaiThela.EditorTools
             for (int i = 0; i < paints.Length; i++)
             {
                 int pidx = paints[i].idx;
-                Vector2 pos = new Vector2((i % 2 == 0 ? -75 : 75), -186 - (i / 2) * 56);
-                var b = UIThemeFactory.CreateStyledButton($"Paint_{i}", panel, paints[i].label, paints[i].col, GamePalette.UiParchment, pos, new Vector2(138, 44), 12);
+                Vector2 pos = new Vector2((i % 2 == 0 ? -75 : 75), -114 - (i / 2) * 44);
+                var b = UIThemeFactory.CreateStyledButton($"Paint_{i}", panel, paints[i].label, paints[i].col, GamePalette.UiParchment, pos, new Vector2(138, 36), 12);
                 var ring = UIThemeFactory.AddBrassBorder(b.GetComponent<RectTransform>(), GamePalette.Marigold, 2.5f, 12);
                 var badge = UIThemeFactory.CreatePanel("SelBadge", b.transform, GamePalette.Marigold,
-                    new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-4, -4), new Vector2(18, 18), false, 9);
+                    new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-4, -4), new Vector2(16, 16), false, 8);
                 badge.GetComponent<Image>().raycastTarget = false;
                 UIThemeFactory.CreateIcon("Chk", badge, UIThemeFactory.GetCheckIconSprite(), GamePalette.UiEspresso,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(11, 11));
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10));
                 badge.gameObject.SetActive(i == 0);
 
                 ui.PaintSelectionRings[i] = ring;
                 ui.PaintCheckBadges[i] = badge.gameObject;
                 UnityEditor.Events.UnityEventTools.AddIntPersistentListener(b.onClick, ui.ApplyPaint, pidx);
             }
+
+            // Counter Cloth color swatches (contrasting cloth under spoon!)
+            UIThemeFactory.CreateFixedText("CHdr", panel, "COUNTER CLOTH & FURNITURE", 11, GamePalette.UiParchmentDark,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0, -192), new Vector2(280, 20), TextAnchor.MiddleCenter, FontStyle.Bold);
+
+            (string cl, Color cc, int ci)[] cloths = { ("Red", GamePalette.Vermilion, 0), ("Teal", GamePalette.RoyalTeal, 1), ("Gold", GamePalette.Marigold, 2), ("Mint", GamePalette.MintFresh, 3) };
+            for (int i = 0; i < cloths.Length; i++)
+            {
+                int cidx = cloths[i].ci;
+                var cbBtn = UIThemeFactory.CreateStyledButton($"Cloth_{i}", panel, cloths[i].cl, cloths[i].cc, GamePalette.UiEspresso,
+                    new Vector2(-108 + i * 72, -224), new Vector2(64, 30), 11);
+                UnityEditor.Events.UnityEventTools.AddIntPersistentListener(cbBtn.onClick, ui.ApplyClothColor, cidx);
+            }
+
+            // Buy extra seating furniture + Master Light Switch
+            var buyStool = UIThemeFactory.CreateStyledButton("BuyStool", panel, "+ Stool (₹250)", GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(-74, -268), new Vector2(140, 34), 12);
+            var buyChair = UIThemeFactory.CreateStyledButton("BuyChair", panel, "+ Chair (₹550)", GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(74, -268), new Vector2(140, 34), 12);
+            UnityEditor.Events.UnityEventTools.AddIntPersistentListener(buyStool.onClick, ui.BuyFurniturePiece, 0);
+            UnityEditor.Events.UnityEventTools.AddIntPersistentListener(buyChair.onClick, ui.BuyFurniturePiece, 1);
+
+            var lightBtn = UIThemeFactory.CreateStyledButton("ToggleLightsBtn", panel, "Master Lights ON / OFF", GamePalette.Marigold, GamePalette.UiEspresso, new Vector2(0, -312), new Vector2(288, 34), 12);
+            UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(lightBtn.onClick, ui.ToggleMasterLights);
 
             ui.CosmeticsPanel = panel.gameObject;
         }

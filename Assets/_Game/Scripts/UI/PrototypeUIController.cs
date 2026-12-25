@@ -79,6 +79,8 @@ namespace ChaiThela.UI
         public Transform StorageGridRoot;
 
         private bool _storageOpen;
+        private GameObject _stackPickerPanel;
+        private CupStackDispenser _pickerDisp;
 
         private struct OrderTicketBinding
         {
@@ -424,9 +426,124 @@ namespace ChaiThela.UI
 
         private void RefreshCursor()
         {
-            bool free = _phoneOpen || _cosmeticsOpen || _storageOpen;
+            bool free = _phoneOpen || _cosmeticsOpen || _storageOpen || (_stackPickerPanel != null && _stackPickerPanel.activeSelf);
             if (PlayerController.Instance != null)
                 PlayerController.Instance.SetCursorFree(free);
+        }
+
+        public void OpenStackPicker(CupStackDispenser disp)
+        {
+            if (disp == null || PlayerInteractor.Instance == null) return;
+            int maxTake = disp.GetMaxTakeable(PlayerInteractor.Instance);
+            if (maxTake <= 0)
+            {
+                EconomyDomain.Instance?.RaiseToast("No room in hands or stack empty!", GamePalette.UiVermilion);
+                return;
+            }
+            _pickerDisp = disp;
+            if (_stackPickerPanel == null)
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                var p = UIThemeFactory.CreatePanel("StackPickerPanel", canvas.transform,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.96f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(390, 148), true, 14);
+                UIThemeFactory.AddBrassBorder(p, GamePalette.UiBrass, 2.2f, 14);
+                UIThemeFactory.CreateFixedText("Title", p, "PICK HOW MANY CUPS?", 15, GamePalette.Marigold,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-30, 26),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                _stackPickerPanel = p.gameObject;
+            }
+
+            // Rebuild count buttons 1..maxTake
+            for (int i = _stackPickerPanel.transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = _stackPickerPanel.transform.GetChild(i);
+                if (ch.name.StartsWith("AmtBtn_")) Destroy(ch.gameObject);
+            }
+
+            float step = 54f;
+            float startX = -((maxTake - 1) * step) * 0.5f;
+            for (int n = 1; n <= maxTake; n++)
+            {
+                int amt = n;
+                var btn = UIThemeFactory.CreateStyledButton($"AmtBtn_{n}", _stackPickerPanel.transform, $"{n}",
+                    GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(startX + (n - 1) * step, -14), new Vector2(44, 44), 18);
+                btn.onClick.AddListener(() =>
+                {
+                    if (_pickerDisp != null && PlayerInteractor.Instance != null)
+                        _pickerDisp.TakeAmount(PlayerInteractor.Instance, amt);
+                    _stackPickerPanel.SetActive(false);
+                    RefreshCursor();
+                });
+            }
+
+            var closeBtn = _stackPickerPanel.transform.Find("AmtBtn_Close");
+            if (closeBtn == null)
+            {
+                var cb = UIThemeFactory.CreateStyledButton("AmtBtn_Close", _stackPickerPanel.transform, "Cancel",
+                    GamePalette.UiEspressoSoft, GamePalette.UiParchmentDark, new Vector2(0, -54), new Vector2(100, 26), 11);
+                cb.onClick.AddListener(() => { _stackPickerPanel.SetActive(false); RefreshCursor(); });
+            }
+
+            _stackPickerPanel.SetActive(true);
+            RefreshCursor();
+        }
+
+        public void BuyFurniturePiece(int kind)
+        {
+            if (ThelaController.Instance == null || EconomyDomain.Instance == null) return;
+            int cost = kind == 0 ? 250 : 550;
+            string name = kind == 0 ? "Plastic Stool" : "Folding Chair";
+            if (!EconomyDomain.Instance.TrySpend(cost, name)) return;
+
+            Vector3 spawn = ThelaController.Instance.transform.position
+                + ThelaController.Instance.transform.forward * 2.1f
+                + ThelaController.Instance.transform.right * Random.Range(-1.8f, 1.8f);
+            spawn.y = 0.16f;
+
+            GameObject go;
+            if (kind == 0)
+            {
+                go = new GameObject("Furn_PlasticStool_Bought");
+                go.transform.position = spawn;
+                var mat = GamePalette.MakeToon("Mat_StoolBought", GamePalette.Vermilion, 0.22f, 0.25f, 0.003f);
+                ProceduralMeshFactory.MakePart("Seat", ProceduralMeshFactory.CreateStoolTopMesh(), mat, go.transform, new Vector3(0, 0.38f, 0), Vector3.zero, Vector3.one);
+                Vector3[] legs = { new(-0.11f, 0.19f, -0.11f), new(0.11f, 0.19f, -0.11f), new(-0.11f, 0.19f, 0.11f), new(0.11f, 0.19f, 0.11f) };
+                for (int i = 0; i < 4; i++)
+                    ProceduralMeshFactory.MakePrimitive($"Leg_{i}", PrimitiveType.Cube, mat, go.transform, legs[i], Vector3.zero, new Vector3(0.045f, 0.38f, 0.045f));
+                var bc = go.AddComponent<BoxCollider>(); bc.size = new Vector3(0.35f, 0.43f, 0.35f); bc.center = new Vector3(0, 0.215f, 0);
+                go.AddComponent<Rigidbody>().isKinematic = true;
+                var g = go.AddComponent<GrabbableItem>(); g.Kind = ToolKind.Furniture; g.DisplayName = "Plastic Stool"; g.PlaceableOnFloor = true;
+                go.AddComponent<SeatSpot>().SeatHeight = 0.42f;
+            }
+            else
+            {
+                go = ExpandedFurnitureLights.BuildFoldingChair(null, spawn);
+                var bc = go.AddComponent<BoxCollider>(); bc.size = new Vector3(0.46f, 0.84f, 0.46f); bc.center = new Vector3(0, 0.42f, 0);
+                go.AddComponent<Rigidbody>().isKinematic = true;
+                var g = go.AddComponent<GrabbableItem>(); g.Kind = ToolKind.Furniture; g.DisplayName = "Folding Chair"; g.PlaceableOnFloor = true;
+                go.AddComponent<SeatSpot>().SeatHeight = 0.46f;
+            }
+
+            EconomyDomain.Instance.RaiseToast($"Bought {name}! Pick up & place with [E]/[Q].", GamePalette.UiSage);
+        }
+
+        public void ApplyClothColor(int idx)
+        {
+            Color c = idx == 0 ? GamePalette.Vermilion
+                    : idx == 1 ? GamePalette.RoyalTeal
+                    : idx == 2 ? GamePalette.Marigold
+                    : GamePalette.MintFresh;
+            var cloth = GameObject.Find("Cloth_CounterRunner");
+            if (cloth != null)
+            {
+                var r = cloth.GetComponent<Renderer>();
+                if (r != null && r.material != null && r.material.HasProperty("_BaseColor"))
+                    r.material.SetColor("_BaseColor", c);
+            }
+            EconomyDomain.Instance?.RaiseToast("Updated Thela Cloth Color!", GamePalette.UiBrass);
         }
 
         public void ToggleStorageInventory()
@@ -498,20 +615,20 @@ namespace ChaiThela.UI
             var eco = EconomyDomain.Instance;
             if (eco == null) return;
 
-            (string label, int count, System.Action onClick)[] slots =
+            (string label, string iconKey, int count, System.Action onClick)[] slots =
             {
-                ("Milk (1L)", eco.GetStock(IngredientId.Milk), () => TakeFromStorageToast("Milk ready on deck Milk Jug!")),
-                ("Chai Patti", eco.GetStock(IngredientId.ChaiPatti), () => TakeFromStorageToast("Scoop Chai Patti with Spoon!")),
-                ("Sugar", eco.GetStock(IngredientId.Sugar), () => TakeFromStorageToast("Scoop Sugar with Spoon!")),
-                ("Adrak", eco.GetStock(IngredientId.Adrak), () => GrabRawFromStorage(IngredientId.Adrak)),
-                ("Elaichi", eco.GetStock(IngredientId.Elaichi), () => GrabRawFromStorage(IngredientId.Elaichi)),
-                ("Kali Mirch", eco.GetStock(IngredientId.KaliMirch), () => TakeFromStorageToast("Scoop Kali Mirch with Spoon!")),
-                ("Kulhad Cups", eco.GetCupStock(CupType.Kulhad), () => GrabCupFromStorage(CupType.Kulhad)),
-                ("Cutting Glass", eco.GetCupStock(CupType.CuttingGlass), () => GrabCupFromStorage(CupType.CuttingGlass)),
-                ("Paper Cups", eco.GetCupStock(CupType.Paper), () => GrabCupFromStorage(CupType.Paper)),
-                ("Order +Milk", 66, () => OrderIngredient((int)IngredientId.Milk)),
-                ("Order +Adrak", 60, () => OrderIngredient((int)IngredientId.Adrak)),
-                ("Order +Kulhad", 100, () => OrderCups((int)CupType.Kulhad))
+                ("Milk (1L)", "Milk", eco.GetStock(IngredientId.Milk), () => TakeFromStorageToast("Milk ready on deck Milk Jug!")),
+                ("Chai Patti", "ChaiPatti", eco.GetStock(IngredientId.ChaiPatti), () => TakeFromStorageToast("Scoop Chai Patti with Spoon!")),
+                ("Sugar", "Sugar", eco.GetStock(IngredientId.Sugar), () => TakeFromStorageToast("Scoop Sugar with Spoon!")),
+                ("Adrak", "Adrak", eco.GetStock(IngredientId.Adrak), () => GrabRawFromStorage(IngredientId.Adrak)),
+                ("Elaichi", "Elaichi", eco.GetStock(IngredientId.Elaichi), () => GrabRawFromStorage(IngredientId.Elaichi)),
+                ("Kali Mirch", "KaliMirch", eco.GetStock(IngredientId.KaliMirch), () => TakeFromStorageToast("Scoop Kali Mirch with Spoon!")),
+                ("Kulhad Cups", "Kulhad", eco.GetCupStock(CupType.Kulhad), () => GrabCupFromStorage(CupType.Kulhad)),
+                ("Cutting Glass", "CuttingGlass", eco.GetCupStock(CupType.CuttingGlass), () => GrabCupFromStorage(CupType.CuttingGlass)),
+                ("Paper Cups", "Paper", eco.GetCupStock(CupType.Paper), () => GrabCupFromStorage(CupType.Paper)),
+                ("Order +Milk", "Milk", 66, () => OrderIngredient((int)IngredientId.Milk)),
+                ("Order +Adrak", "Adrak", 60, () => OrderIngredient((int)IngredientId.Adrak)),
+                ("Order +Kulhad", "Kulhad", 100, () => OrderCups((int)CupType.Kulhad))
             };
 
             for (int i = 0; i < slots.Length; i++)
@@ -529,12 +646,17 @@ namespace ChaiThela.UI
                 var captured = s.onClick;
                 btn.onClick.AddListener(() => { captured?.Invoke(); EnsureStoragePanelAndPopulate(); });
 
-                var lbl = UIThemeFactory.CreateFixedText("Name", slotRt, s.label, 12, tc,
-                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(-12, 24),
-                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                // Crisp Item Photo/Icon right inside each storage slot!
+                UIThemeFactory.CreateIcon("Icon", slotRt, ItemIconFactory.GetIcon(s.iconKey), Color.white,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-28, 6), new Vector2(44, 44));
+
                 string countStr = isOrder ? $"₹{s.count}" : $"×{s.count}";
-                UIThemeFactory.CreateFixedText("Count", slotRt, countStr, 20, isOrder ? GamePalette.UiParchment : (s.count <= 2 ? GamePalette.UiVermilion : GamePalette.UiSage),
-                    new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(-12, 34),
+                UIThemeFactory.CreateFixedText("Count", slotRt, countStr, 17, isOrder ? GamePalette.UiParchment : (s.count <= 2 ? GamePalette.UiVermilion : GamePalette.UiSage),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(28, 6), new Vector2(54, 28),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+
+                UIThemeFactory.CreateFixedText("Name", slotRt, s.label, 11, tc,
+                    new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(-8, 20),
                     TextAnchor.MiddleCenter, FontStyle.Bold);
             }
         }
