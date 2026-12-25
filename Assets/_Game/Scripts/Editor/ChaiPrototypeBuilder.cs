@@ -36,6 +36,8 @@ namespace ChaiThela.EditorTools
             sys.AddComponent<EconomyDomain>();
             sys.AddComponent<ProceduralAudioBank>();
             sys.AddComponent<AimHighlighter>();
+            sys.AddComponent<GameJuiceFX>();
+            sys.AddComponent<Thela3DPreviewStudio>();
             var timeCycle = sys.AddComponent<TimeCycleController>();
 
             // Skybox & Lighting
@@ -80,9 +82,12 @@ namespace ChaiThela.EditorTools
             navSurface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             navSurface.BuildNavMesh();
 
-            // Build the detailed stylized Chai Thela on the sunny northwest corner sidewalk (clear of road & curb)!
+            // Build the detailed stylized Starter Chai Thela on the northwest sidewalk corner!
             Vector3 stallPos = new Vector3(-9.8f, 0.16f, 10.2f);
             var thela = BuildThela(stallPos, 180f); // faces south toward the busy road crossroads!
+
+            // Build the brand-new ULTRA-DETAILED Flagship Multi-Shelf Advanced Thela nearby on the Northeast corner!
+            ChaiThela.Advanced.AdvancedThelaBuilder.BuildAdvancedThela(new Vector3(11.2f, 0.16f, 11.2f), 180f);
 
             // Build Cleaning System & FX
             var cleaning = sys.AddComponent<CleaningSystem>();
@@ -220,12 +225,13 @@ namespace ChaiThela.EditorTools
             BuildCupDispenser(root.transform, CupType.CuttingGlass, "Cutting Glasses", new Vector3(0.84f, 1.00f, -0.18f));
             BuildCupDispenser(root.transform, CupType.Paper, "Paper Cups", new Vector3(0.76f, 1.00f, 0.06f));
 
-            // 6 Ingredient Dabbe along rear/middle deck!
-            BuildIngredientDabba(root.transform, patila, IngredientId.ChaiPatti, "Chai Patti", GamePalette.AgedTeak, GamePalette.ChaiPattiDark, new Vector3(-0.22f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Sugar, "Sugar", GamePalette.WallCream, GamePalette.SugarCream, new Vector3(-0.04f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Adrak, "Adrak (Ginger)", GamePalette.Saffron, GamePalette.AdrakTan, new Vector3(0.14f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Elaichi, "Elaichi", GamePalette.MintFresh, GamePalette.ElaichiGreen, new Vector3(0.32f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.KaliMirch, "Kali Mirch", GamePalette.SteelDark, GamePalette.PepperDark, new Vector3(0.50f, 0.98f, -0.26f));
+            // 6 Ingredient Dabbe along rear/middle deck (including Gud / Jaggery for non-sugar tea!)
+            BuildIngredientDabba(root.transform, patila, IngredientId.ChaiPatti, "Chai Patti", GamePalette.AgedTeak, GamePalette.ChaiPattiDark, new Vector3(-0.26f, 0.98f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Sugar, "Sugar", GamePalette.WallCream, GamePalette.SugarCream, new Vector3(-0.10f, 0.98f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Gud, "Gud (Jaggery)", GamePalette.Saffron, GamePalette.AgedTeak, new Vector3(0.06f, 0.98f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Adrak, "Adrak (Ginger)", GamePalette.WallOchre, GamePalette.AdrakTan, new Vector3(0.22f, 0.98f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Elaichi, "Elaichi", GamePalette.MintFresh, GamePalette.ElaichiGreen, new Vector3(0.38f, 0.98f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.KaliMirch, "Kali Mirch", GamePalette.SteelDark, GamePalette.PepperDark, new Vector3(0.54f, 0.98f, -0.26f));
 
             // Milk Jug & Water Jug
             BuildJug(root.transform, ToolKind.MilkJug, "Milk Jug", GamePalette.ChaiMilk, new Vector3(-0.82f, 0.98f, -0.18f));
@@ -389,8 +395,11 @@ namespace ChaiThela.EditorTools
                 go.transform, Vector3.zero, Vector3.zero, Vector3.one);
             ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, GamePalette.MakeToon($"Mat_{kind}_H", GamePalette.OutlineInk),
                 go.transform, new Vector3(-0.085f, 0.11f, 0), Vector3.zero, new Vector3(0.02f, 0.12f, 0.025f));
-            ProceduralMeshFactory.MakePrimitive("LiquidTop", PrimitiveType.Cylinder, GamePalette.MakeToon($"Mat_{kind}_L", liquidColor, 0.1f, 0.2f, 0f),
+            var liqTop = ProceduralMeshFactory.MakePrimitive("LiquidTop", PrimitiveType.Cylinder, GamePalette.MakeToon($"Mat_{kind}_L", liquidColor, 0.1f, 0.2f, 0f),
                 go.transform, new Vector3(0, 0.18f, 0), Vector3.zero, new Vector3(0.09f, 0.008f, 0.09f));
+            var lv = go.AddComponent<LiquidJugVisual>();
+            lv.Ingredient = kind == ToolKind.MilkJug ? IngredientId.Milk : IngredientId.Water;
+            lv.LiquidTop = liqTop.transform;
 
             var col = go.AddComponent<BoxCollider>();
             col.size = new Vector3(0.18f, 0.23f, 0.18f);
@@ -803,6 +812,10 @@ namespace ChaiThela.EditorTools
             inter.RayOrigin = camGo.transform;
             inter.HoldPoint = hold.transform;
 
+            var tp = go.AddComponent<ThirdPersonCameraToggle>();
+            tp.CameraPivot = camPivot.transform;
+            tp.MainCam = cam;
+
             return pc;
         }
 
@@ -1058,8 +1071,8 @@ namespace ChaiThela.EditorTools
                 ("Q  ·  Z / X", "Place item at real hologram preview · Rotate in-place!"),
                 ("Left Click", "Broom swing attack / Water pipe spray / Stop timing bar"),
                 ("G", "Toss held item with physics"),
-                ("I / Tab / C", "Underside Storage · Phone & Delivery · Decor & Furniture"),
-                ("M", "Move / Push the whole Thela (customers follow you!)")
+                ("I / Tab / C", "Deck Stock · Phone & Delivery · 3D Decor Studio"),
+                ("M / V / F1", "Push Thela · 1st/3rd Cam · Test (1-5B Stove & Cases)")
             };
             for (int i = 0; i < rows.Length; i++)
             {
