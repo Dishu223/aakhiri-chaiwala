@@ -152,7 +152,25 @@ namespace ChaiThela.Gameplay
             target.x = Mathf.Clamp(target.x, -42f, 42f);
             target.z = Mathf.Clamp(target.z, -42f, 42f);
 
-            transform.position = Vector3.Lerp(transform.position, target, Time.deltaTime * 6f);
+            // Prevent pushing the cart straight through buildings/walls!
+            Vector3 nextPos = Vector3.Lerp(transform.position, target, Time.deltaTime * 6f);
+            Vector3 checkCenter = nextPos + Vector3.up * 0.95f;
+            Collider[] hits = Physics.OverlapBox(checkCenter, new Vector3(0.82f, 0.55f, 0.48f), transform.rotation, ~0, QueryTriggerInteraction.Ignore);
+            bool blocked = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var c = hits[i];
+                if (c == null || c.transform.IsChildOf(transform) || c.transform.IsChildOf(player)) continue;
+                string nm = c.gameObject.name;
+                if (nm.Contains("Bldg") || nm.Contains("Building") || nm.Contains("Wall") || nm.Contains("Shelter") || nm.Contains("Auto"))
+                {
+                    blocked = true;
+                    break;
+                }
+            }
+
+            if (!blocked)
+                transform.position = nextPos;
             Quaternion targetRot = Quaternion.LookRotation(player.forward, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 6f);
 

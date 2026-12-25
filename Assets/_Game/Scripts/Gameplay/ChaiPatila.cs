@@ -35,6 +35,8 @@ namespace ChaiThela.Gameplay
         private readonly Dictionary<IngredientId, int> _added = new Dictionary<IngredientId, int>();
         private float _boilOverTimer;
         private bool _hasBoiledOver;
+        private GrabbableItem _grabbable;
+        private static ChaiPatila _activeBoilSource;
 
         public Dictionary<IngredientId, int> AddedIngredients => _added;
 
@@ -43,7 +45,17 @@ namespace ChaiThela.Gameplay
         private void Awake()
         {
             Instance = this;
+            _grabbable = GetComponent<GrabbableItem>();
             UpdateVisuals();
+        }
+
+        private void OnDestroy()
+        {
+            if (_activeBoilSource == this)
+            {
+                _activeBoilSource = null;
+                ProceduralAudioBank.Instance?.SetBoiling(false, 0f);
+            }
         }
 
         public string PromptTitle
@@ -95,7 +107,8 @@ namespace ChaiThela.Gameplay
 
             if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop)
             {
-                if (TryAddIngredient(held.LoadedSpice))
+                // Stock was already deducted on scoop from dabba / mortar — never double-charge!
+                if (TryAddIngredient(held.LoadedSpice, consumeStock: false))
                 {
                     held.HasLoadedScoop = false;
                     held.RefreshScoopVisual();
@@ -220,7 +233,7 @@ namespace ChaiThela.Gameplay
             OnPatilaChanged?.Invoke(this);
         }
 
-        public bool TryAddIngredient(IngredientId id)
+        public bool TryAddIngredient(IngredientId id, bool consumeStock = true)
         {
             if (IsBrewComplete)
             {
@@ -228,7 +241,7 @@ namespace ChaiThela.Gameplay
                 return false;
             }
 
-            if (EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(id, 1))
+            if (consumeStock && EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(id, 1))
                 return false;
 
             int cur = _added.TryGetValue(id, out int v) ? v : 0;
@@ -243,14 +256,27 @@ namespace ChaiThela.Gameplay
         public void SetHeat(bool on)
         {
             IsHeating = on;
-            if (!on) ProceduralAudioBank.Instance?.SetBoiling(false, 0f);
+            if (!on && _activeBoilSource == this)
+            {
+                _activeBoilSource = null;
+                ProceduralAudioBank.Instance?.SetBoiling(false, 0f);
+            }
             OnPatilaChanged?.Invoke(this);
         }
 
         private void Update()
         {
-            if (IsHeating && !IsBrewComplete && GetLiquidCount() > 0)
+            bool heldNow = _grabbable != null && _grabbable.IsHeld;
+            if (heldNow && IsHeating)
             {
+                IsHeating = false;
+                if (LinkedGasKnob != null && LinkedGasKnob.IsGasOn)
+                    LinkedGasKnob.SetGas(false);
+            }
+
+            if (IsHeating && !heldNow && !IsBrewComplete && GetLiquidCount() > 0)
+            {
+                _activeBoilSource = this;
                 if (!IsReadyForNeedle)
                 {
                     BrewProgress += Time.deltaTime / BoilTimeSeconds;
@@ -260,7 +286,7 @@ namespace ChaiThela.Gameplay
                         BrewProgress = 1f;
                         IsReadyForNeedle = true;
                         _boilOverTimer = 0f;
-                        EconomyDomain.Instance?.RaiseToast("Chai boiling! Click Patila for Timing Bar!", GamePalette.Marigold);
+                        EconomyDomain.Instance?.RaiseToast("Chai boiling! Press [E] on Patila for Timing Bar!", GamePalette.Marigold);
                         OnPatilaChanged?.Invoke(this);
                     }
                     UpdateVisuals();
@@ -280,8 +306,9 @@ namespace ChaiThela.Gameplay
                     }
                 }
             }
-            else
+            else if (_activeBoilSource == this)
             {
+                _activeBoilSource = null;
                 ProceduralAudioBank.Instance?.SetBoiling(false, 0f);
             }
         }

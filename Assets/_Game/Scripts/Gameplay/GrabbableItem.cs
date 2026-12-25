@@ -88,6 +88,7 @@ namespace ChaiThela.Gameplay
             {
                 IngredientId.ChaiPatti => Core.GamePalette.ChaiPattiDark,
                 IngredientId.Sugar => Core.GamePalette.SugarCream,
+                IngredientId.Gud => Core.GamePalette.Saffron,
                 IngredientId.Adrak => Core.GamePalette.AdrakTan,
                 IngredientId.Elaichi => Core.GamePalette.ElaichiGreen,
                 IngredientId.KaliMirch => Core.GamePalette.PepperDark,

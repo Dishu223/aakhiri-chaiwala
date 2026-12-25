@@ -735,11 +735,12 @@ namespace ChaiThela.EditorTools
             pg.HeldLocalPos = new Vector3(0.34f, -0.24f, 0.48f);
             pg.HeldLocalRot = new Vector3(10, 0, 0);
 
-            // Street Dustbin
+            // Street Dustbin (interactive!)
             var bin = ProceduralMeshFactory.MakePrimitive("Prop_Dustbin", PrimitiveType.Cylinder,
                 GamePalette.MakeToon("Mat_Bin", GamePalette.PlasticBlue),
                 null, stallPos + new Vector3(1.85f, 0.28f, -0.3f), Vector3.zero, new Vector3(0.42f, 0.28f, 0.42f), true);
             bin.AddComponent<BlenderAssetSlot>().AssetName = "Prop_Dustbin";
+            bin.AddComponent<DustbinInteract>();
         }
 
         private static void BuildPlasticStool(string name, Vector3 pos)

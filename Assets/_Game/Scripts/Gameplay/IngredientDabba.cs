@@ -142,6 +142,16 @@ namespace ChaiThela.Gameplay
 
             if (held != null && held.Kind == ToolKind.Spoon)
             {
+                // Refund previous spice if swapping a loaded spoon directly into another dabba!
+                if (held.HasLoadedScoop && held.LoadedSpice != Ingredient)
+                {
+                    EconomyDomain.Instance?.AddStock(held.LoadedSpice, 1);
+                }
+                else if (held.HasLoadedScoop && held.LoadedSpice == Ingredient)
+                {
+                    // handled above by return block
+                    return;
+                }
                 if (EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(Ingredient, 1))
                     return;
                 held.LoadedSpice = Ingredient;

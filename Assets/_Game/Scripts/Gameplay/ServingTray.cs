@@ -81,17 +81,26 @@ namespace ChaiThela.Gameplay
                 return;
             }
 
-            // Holding a cup? Snap it right onto the tray!
+            // Holding a cup? Snap ONE single cup right onto the tray (split stack safely so extra cups are NEVER destroyed)!
             if (interactor.ActiveHeld is CupItem cup && PlacedCups.Count < 4)
             {
                 EnsureSlots();
                 int idx = PlacedCups.Count;
-                interactor.DetachActiveForPlacement();
-                cup.PlaceAt(CupSlots[idx].position, CupSlots[idx].rotation, CupSlots[idx], true);
-                cup.transform.localPosition = Vector3.zero;
-                cup.transform.localRotation = Quaternion.identity;
-                cup.SetCollidersEnabled(false); // keep raycasts clean onto tray
-                PlacedCups.Add(cup);
+                CupItem singleCup;
+                if (!cup.IsFilled && cup.StackCount > 1)
+                {
+                    singleCup = cup.PopOneFromStack();
+                }
+                else
+                {
+                    interactor.DetachActiveForPlacement();
+                    singleCup = cup;
+                }
+                singleCup.PlaceAt(CupSlots[idx].position, CupSlots[idx].rotation, CupSlots[idx], true);
+                singleCup.transform.localPosition = Vector3.zero;
+                singleCup.transform.localRotation = Quaternion.identity;
+                singleCup.SetCollidersEnabled(false); // keep raycasts clean onto tray
+                PlacedCups.Add(singleCup);
                 ProceduralAudioBank.Instance?.PlayClink();
                 EconomyDomain.Instance?.RaiseToast($"Placed cup on tray ({PlacedCups.Count}/4)", GamePalette.UiSage);
                 return;
@@ -125,6 +134,7 @@ namespace ChaiThela.Gameplay
                 {
                     var c = PlacedCups[i];
                     PlacedCups.RemoveAt(i);
+                    c.SetCollidersEnabled(true);
                     return c;
                 }
             }
