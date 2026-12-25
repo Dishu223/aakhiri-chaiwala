@@ -115,9 +115,21 @@ namespace ChaiThela.Gameplay
                 {
                     if (_hands[h] is CupItem existing && !existing.IsFilled && existing.Type == incoming.Type && existing.StackCount < 6)
                     {
-                        existing.AddToStack(1);
+                        int room = 6 - existing.StackCount;
+                        int take = Mathf.Min(room, incoming.StackCount);
+                        existing.AddToStack(take);
                         ProceduralAudioBank.Instance?.PlayClink();
-                        Destroy(incoming.gameObject);
+                        if (take >= incoming.StackCount)
+                        {
+                            Destroy(incoming.gameObject);
+                        }
+                        else
+                        {
+                            // Keep leftover cups safely in the world stack instead of destroying them!
+                            var leftover = incoming.PopMultipleFromStack(take);
+                            if (leftover != null && leftover != incoming)
+                                Destroy(leftover.gameObject);
+                        }
                         NotifyHands();
                         return;
                     }

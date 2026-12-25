@@ -25,7 +25,15 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        public override string PromptAction => IsFilled ? "[E] Pick Up Chai (1/hand)" : "[E] Grab / Stack Cup";
+        public override string PromptAction
+        {
+            get
+            {
+                if (IsFilled) return "[E] Pick Up Chai (1/hand)";
+                if (!IsHeld && StackCount > 1) return "[E] Take 1  ·  [R] Stack (Hold [R]: Pick #)";
+                return "[E] Grab / Stack Cup";
+            }
+        }
 
         protected override void Awake()
         {
@@ -66,6 +74,15 @@ namespace ChaiThela.Gameplay
                 var g = ProceduralMeshFactory.MakePart($"StackCup_{i}", srcMesh, srcMat, transform,
                     new Vector3(0, i * 0.036f, 0), Vector3.zero, Vector3.one);
                 _extraStackVisuals.Add(g);
+            }
+
+            // Resize BoxCollider to match FULL visual stack height so aiming anywhere on the stack hits!
+            var bc = GetComponent<BoxCollider>();
+            if (bc != null)
+            {
+                float h = 0.10f + (StackCount - 1) * 0.036f;
+                bc.size = new Vector3(0.11f, h, 0.11f);
+                bc.center = new Vector3(0f, h * 0.5f, 0f);
             }
         }
 
