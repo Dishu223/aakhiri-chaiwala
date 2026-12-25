@@ -57,6 +57,7 @@ namespace ChaiThela.Domain
         MilkJug,
         WaterJug,
         Cup,
+        Patila,
         Tray,
         RawSpice,
         CrushedSpice,

@@ -82,8 +82,8 @@ namespace ChaiThela.Gameplay
                 if (IsReadyForNeedle)
                     return "[E] Stop Brew (Timing Bar!)";
                 if (IsBrewComplete && ServingsRemaining > 0)
-                    return "Grab a Cup to Pour";
-                return "[RMB] Empty / Rinse Patila";
+                    return "Cup to Pour  ·  [R] Pick Up Patila";
+                return "[R] Pick Up Patila  ·  [RMB] Rinse";
             }
         }
 
@@ -178,7 +178,19 @@ namespace ChaiThela.Gameplay
             }
             else if (GetTotalIngredientCount() == 0)
             {
+                var pg = GetComponent<GrabbableItem>();
+                if (pg != null && interactor.CanGrabItem(pg))
+                {
+                    interactor.Grab(pg);
+                    return;
+                }
                 EconomyDomain.Instance?.RaiseToast("Pour Water/Milk & add Chai Patti from Dabbe!", GamePalette.UiParchmentDark);
+            }
+            else if (IsBrewComplete && ServingsRemaining > 0 && held == null)
+            {
+                var pg = GetComponent<GrabbableItem>();
+                if (pg != null && interactor.CanGrabItem(pg))
+                    interactor.Grab(pg);
             }
         }
 

@@ -57,6 +57,8 @@ namespace ChaiThela.Gameplay
         private bool _hasValidPlacement;
         private bool _placementBlocked;
         private float _placeYawOffset;
+        private float _ghostBottomOffset;
+        private SnapAnchor _activeSnapAnchor;
 
         // Hold [R] stack picker timer
         private float _rHoldTimer;
@@ -312,12 +314,18 @@ namespace ChaiThela.Gameplay
                 CurrentTarget.OnPrimaryInteract(this);
             }
 
-            // [R] tap = take whole cup stack · Hold [R] = open exact quantity picker!
-            // Works on BOTH CupStackDispenser AND placed world CupItem stacks!
+            // [R] tap = take whole cup stack OR PICK UP PATILA! · Hold [R] = open exact quantity picker!
             CupStackDispenser disp = CurrentTarget as CupStackDispenser;
             CupItem worldCupStack = (disp == null && CurrentTarget is CupItem wc && !wc.IsFilled && wc.StackCount > 1) ? wc : null;
+            ChaiPatila targetPatila = (disp == null && worldCupStack == null) ? (CurrentTarget as ChaiPatila) : null;
 
-            if (disp != null || worldCupStack != null)
+            if (targetPatila != null && kb.rKey.wasPressedThisFrame)
+            {
+                var pg = targetPatila.GetComponent<GrabbableItem>();
+                if (pg != null && CanGrabItem(pg))
+                    Grab(pg);
+            }
+            else if (disp != null || worldCupStack != null)
             {
                 if (kb.rKey.isPressed)
                 {
@@ -489,28 +497,42 @@ namespace ChaiThela.Gameplay
 
             _ghostRoot = new GameObject("RealObjectPlacementGhost");
             var mfs = item.GetComponentsInChildren<MeshFilter>(false);
+            float minY = 0f;
+            bool hasMin = false;
             for (int i = 0; i < mfs.Length; i++)
             {
                 var mf = mfs[i];
                 if (mf.sharedMesh == null) continue;
                 var part = new GameObject($"GP_{i}");
                 part.transform.SetParent(_ghostRoot.transform, false);
-                part.transform.localPosition = item.transform.InverseTransformPoint(mf.transform.position);
-                part.transform.localRotation = Quaternion.Inverse(item.transform.rotation) * mf.transform.rotation;
-                part.transform.localScale = mf.transform.lossyScale;
-                // Normalize against held item's own lossyScale
+                Vector3 localPos = item.transform.InverseTransformPoint(mf.transform.position);
+                Quaternion localRot = Quaternion.Inverse(item.transform.rotation) * mf.transform.rotation;
                 Vector3 ls = item.transform.lossyScale;
-                part.transform.localScale = new Vector3(
+                Vector3 localScale = new Vector3(
                     ls.x != 0 ? mf.transform.lossyScale.x / ls.x : 1f,
                     ls.y != 0 ? mf.transform.lossyScale.y / ls.y : 1f,
                     ls.z != 0 ? mf.transform.lossyScale.z / ls.z : 1f);
+                part.transform.localPosition = localPos;
+                part.transform.localRotation = localRot;
+                part.transform.localScale = localScale;
                 var gmf = part.AddComponent<MeshFilter>();
                 gmf.sharedMesh = mf.sharedMesh;
                 var gmr = part.AddComponent<MeshRenderer>();
                 gmr.sharedMaterial = _ghostMatValid;
                 gmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _ghostRenderers.Add(gmr);
+
+                Bounds mb = mf.sharedMesh.bounds;
+                Vector3 ext = Vector3.Scale(mb.extents, localScale);
+                Vector3 center = localPos + localRot * Vector3.Scale(mb.center, localScale);
+                float worldDownExtent =
+                    Mathf.Abs((localRot * Vector3.right).y) * ext.x +
+                    Mathf.Abs((localRot * Vector3.up).y) * ext.y +
+                    Mathf.Abs((localRot * Vector3.forward).y) * ext.z;
+                float bottomY = center.y - worldDownExtent;
+                if (!hasMin || bottomY < minY) { minY = bottomY; hasMin = true; }
             }
+            _ghostBottomOffset = hasMin ? Mathf.Max(0f, -minY) : 0f;
         }
 
         private void UpdateRealMeshGhost()
@@ -551,17 +573,32 @@ namespace ChaiThela.Gameplay
             }
 
             EnsureGhostClonedFor(item);
+            _activeSnapAnchor = SnapAnchor.FindBest(validHit.point, item.Kind);
+            if (_activeSnapAnchor != null)
+            {
+                _lastPlaceSurface = _activeSnapAnchor.transform;
+                _lastValidPlacePos = _activeSnapAnchor.transform.position;
+                _lastValidPlaceRot = _activeSnapAnchor.transform.rotation;
+                _ghostRoot.transform.position = _lastValidPlacePos;
+                _ghostRoot.transform.rotation = _lastValidPlaceRot;
+                _ghostRoot.SetActive(true);
+                _hasValidPlacement = true;
+                _placementBlocked = false;
+                for (int i = 0; i < _ghostRenderers.Count; i++)
+                    if (_ghostRenderers[i] != null) _ghostRenderers[i].sharedMaterial = _ghostMatValid;
+                return;
+            }
+
             _lastPlaceSurface = validHit.collider.transform;
-            _lastValidPlacePos = validHit.point + Vector3.up * 0.004f;
+            _lastValidPlacePos = validHit.point + Vector3.up * (_ghostBottomOffset + 0.006f);
             _lastValidPlaceRot = Quaternion.Euler(0f, PlayerController.Instance.transform.eulerAngles.y + _placeYawOffset, 0f);
             _ghostRoot.transform.position = _lastValidPlacePos;
             _ghostRoot.transform.rotation = _lastValidPlaceRot;
             _ghostRoot.SetActive(true);
             _hasValidPlacement = true;
 
-            // Check overlap against other solid items (prevent placing inside another prop/dabba/wall!)
             Vector3 halfExt = GetItemHalfExtents(item) * 0.85f;
-            Vector3 checkCenter = _lastValidPlacePos + Vector3.up * (halfExt.y + 0.03f);
+            Vector3 checkCenter = validHit.point + Vector3.up * (halfExt.y + 0.03f);
             int overlapCount = Physics.OverlapBoxNonAlloc(checkCenter, halfExt, _overlapBuf, _lastValidPlaceRot, ~0, QueryTriggerInteraction.Ignore);
             bool blocked = false;
             for (int i = 0; i < overlapCount; i++)
