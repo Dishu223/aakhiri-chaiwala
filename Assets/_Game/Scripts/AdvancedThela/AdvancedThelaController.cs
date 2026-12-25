@@ -10,84 +10,6 @@ using ChaiThela.Audio;
 namespace ChaiThela.Advanced
 {
     /// <summary>
-    /// Interactable dual slatted wooden underside storage doors on the Advanced Thela.
-    /// Aiming and pressing [E] swings both doors smoothly open or closed!
-    /// </summary>
-    public class AdvancedStorageDoors : MonoBehaviour, IInteractable
-    {
-        public AdvancedThelaController Owner;
-
-        public string PromptTitle => (Owner != null && Owner.DoorsOpen)
-            ? "Under-Deck Storage (Open)"
-            : "Under-Deck Storage Doors";
-
-        public string PromptAction => (Owner != null && Owner.DoorsOpen)
-            ? "[E] Close Cabinet Doors"
-            : "[E] Open Storage Compartment";
-
-        public bool CanInteract(PlayerInteractor interactor) => Owner != null;
-
-        public void OnPrimaryInteract(PlayerInteractor interactor)
-        {
-            Owner?.ToggleDoors();
-        }
-
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
-    }
-
-    /// <summary>
-    /// Side/rear push handles for steering and rolling the 3.20m flagship thela!
-    /// </summary>
-    public class AdvancedPushHandle : MonoBehaviour, IInteractable
-    {
-        public AdvancedThelaController Owner;
-
-        public string PromptTitle => (Owner != null && Owner.IsBeingPushed)
-            ? "Pushing Flagship Thela"
-            : "Thela Push Handles";
-
-        public string PromptAction => (Owner != null && Owner.IsBeingPushed)
-            ? "[E] Park Cart Here"
-            : "[E] Grab & Push Cart";
-
-        public bool CanInteract(PlayerInteractor interactor) => Owner != null && (Owner.IsBeingPushed || interactor.HeldItem == null);
-
-        public void OnPrimaryInteract(PlayerInteractor interactor)
-        {
-            if (Owner == null) return;
-            Transform pusher = interactor != null ? interactor.transform : null;
-            Owner.TogglePush(pusher);
-        }
-
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
-    }
-
-    /// <summary>
-    /// Physical brass toggle switch mounted on the canopy post for roof & shelf lights.
-    /// </summary>
-    public class AdvancedLightSwitch : MonoBehaviour, IInteractable
-    {
-        public AdvancedThelaController Owner;
-
-        public string PromptTitle => (Owner != null && Owner.LightsOn)
-            ? "Canopy Light Switch (ON)"
-            : "Canopy Light Switch (OFF)";
-
-        public string PromptAction => (Owner != null && Owner.LightsOn)
-            ? "[E] Turn Stall Lights OFF"
-            : "[E] Turn Stall Lights ON";
-
-        public bool CanInteract(PlayerInteractor interactor) => Owner != null;
-
-        public void OnPrimaryInteract(PlayerInteractor interactor)
-        {
-            Owner?.ToggleLights();
-        }
-
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
-    }
-
-    /// <summary>
     /// Master controller for the modular Advanced Multi-Shelf Flagship Thela:
     /// - Upgradeable 1-to-5 burner stove bay (live swap preserving overlapping cookware!)
     /// - 6 named display shelf slots across 3 tiers (INR purchase & snap placement)
@@ -173,7 +95,7 @@ namespace ChaiThela.Advanced
                 for (int i = 0; i < ActiveStove.BurnerCount; i++)
                 {
                     var b = ActiveStove.GetBurner(i);
-                    savedCookware.Add(b != null ? b.PlacedType : null);
+                    savedCookware.Add(b != null && b.HasPlacedCookware ? (CookwareType?)b.PlacedType : null);
                     savedLit.Add(b != null && b.IsOn);
                 }
 
