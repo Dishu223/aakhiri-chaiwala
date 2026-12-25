@@ -4,6 +4,9 @@ using ChaiThela.Audio;
 
 namespace ChaiThela.Gameplay
 {
+    /// <summary>
+    /// Tactile gas burner dial knob that rotates smoothly 90° ON and smoothly BACK to 0° when OFF!
+    /// </summary>
     public class GasKnob : MonoBehaviour, IInteractable
     {
         public ChaiPatila Patila;
@@ -14,40 +17,32 @@ namespace ChaiThela.Gameplay
         public bool IsGasOn { get; private set; }
 
         private Vector3 _baseFlameScale;
-        private bool _capturedScale;
+        private Quaternion _baseKnobRot;
+        private bool _captured;
 
         public string PromptTitle => IsGasOn ? "Gas Burner (ON)" : "Gas Burner (OFF)";
         public string PromptAction => IsGasOn ? "[E] Turn OFF" : "[E] Ignite Gas";
 
-        private void Awake()
-        {
-            CaptureScale();
-        }
+        private void Awake() => Capture();
 
-        private void CaptureScale()
+        private void Capture()
         {
-            if (!_capturedScale && FlameVisual != null)
-            {
-                _baseFlameScale = FlameVisual.transform.localScale;
-                _capturedScale = true;
-            }
+            if (_captured) return;
+            if (FlameVisual != null) _baseFlameScale = FlameVisual.transform.localScale;
+            if (KnobMesh != null) _baseKnobRot = KnobMesh.localRotation;
+            _captured = true;
         }
 
         public bool CanInteract(PlayerInteractor interactor) => true;
 
-        public void OnPrimaryInteract(PlayerInteractor interactor)
-        {
-            SetGas(!IsGasOn);
-        }
+        public void OnPrimaryInteract(PlayerInteractor interactor) => SetGas(!IsGasOn);
 
         public void OnSecondaryInteract(PlayerInteractor interactor) { }
 
         public void SetGas(bool on)
         {
-            CaptureScale();
+            Capture();
             IsGasOn = on;
-            if (KnobMesh != null)
-                KnobMesh.localEulerAngles = new Vector3(0f, on ? 75f : 0f, 0f);
             if (FlameVisual != null)
             {
                 FlameVisual.SetActive(on);
@@ -67,7 +62,14 @@ namespace ChaiThela.Gameplay
 
         private void Update()
         {
-            if (IsGasOn && FlameVisual != null && _capturedScale)
+            // Smoothly rotate knob around its cylinder dial axis (local Y inside rotated KnobCap!)
+            if (KnobMesh != null && _captured)
+            {
+                Quaternion targetRot = _baseKnobRot * Quaternion.Euler(0f, IsGasOn ? 90f : 0f, 0f);
+                KnobMesh.localRotation = Quaternion.Slerp(KnobMesh.localRotation, targetRot, Time.deltaTime * 12f);
+            }
+
+            if (IsGasOn && FlameVisual != null && _captured)
             {
                 float fx = 1f + Mathf.Sin(Time.time * 24f) * 0.06f;
                 float fy = 1f + Mathf.Cos(Time.time * 18f) * 0.14f;

@@ -22,8 +22,8 @@ namespace ChaiThela.Gameplay
         public ParticleSystem SteamParticles;
         public GasKnob LinkedGasKnob;
 
-        public float BoilTimeSeconds = 7.5f;
-        public float BoilOverGraceSeconds = 6.0f;
+        public float BoilTimeSeconds = 30.0f;
+        public float BoilOverGraceSeconds = 12.0f;
 
         public bool IsHeating { get; private set; }
         public float BrewProgress { get; private set; } // 0..1

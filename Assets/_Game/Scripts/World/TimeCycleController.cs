@@ -6,8 +6,8 @@ using ChaiThela.Domain;
 namespace ChaiThela.World
 {
     /// <summary>
-    /// Real-time Indian day/night cycle shifting our ChaiDusk/SkyGradient skybox, sun angle,
-    /// directional light warmth, indigo shadow fog, streetlights, and customer rush intensity.
+    /// Real-time Indian day/night cycle with a true East-Up-West sun arc,
+    /// opposite-side moonrise + subtle night stars, fog, ambient tint, and rush multipliers.
     /// </summary>
     public class TimeCycleController : MonoBehaviour
     {
@@ -15,8 +15,8 @@ namespace ChaiThela.World
 
         [Header("Clock Settings")]
         [SerializeField] private int startDay = 1;
-        [SerializeField] [Range(0f, 24f)] private float timeOfDayHours = 16.5f; // Starts in gorgeous golden afternoon!
-        [SerializeField] private float inGameMinutesPerRealSecond = 1.6f; // ~15 real mins per day
+        [SerializeField] [Range(0f, 24f)] private float timeOfDayHours = 16.5f;
+        [SerializeField] private float inGameMinutesPerRealSecond = 1.6f;
 
         [Header("Scene References")]
         public Light SunLight;
@@ -24,18 +24,15 @@ namespace ChaiThela.World
 
         public int CurrentDay { get; private set; }
         public float Hours => timeOfDayHours;
-        public bool IsNight => timeOfDayHours < 6f || timeOfDayHours >= 19.2f;
+        public bool IsNight => timeOfDayHours < 5.5f || timeOfDayHours >= 19.2f;
 
         public event Action<int> OnNewDay;
-
-        private float _prevScale = 1.6f;
 
         private void Awake()
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             CurrentDay = startDay;
-            _prevScale = inGameMinutesPerRealSecond;
         }
 
         private void Update()
@@ -51,11 +48,7 @@ namespace ChaiThela.World
             ApplyLighting();
         }
 
-        public void SetTimeSpeed(float minutesPerSec)
-        {
-            inGameMinutesPerRealSecond = Mathf.Max(0f, minutesPerSec);
-            _prevScale = inGameMinutesPerRealSecond;
-        }
+        public void SetTimeSpeed(float minutesPerSec) => inGameMinutesPerRealSecond = Mathf.Max(0f, minutesPerSec);
 
         public void SleepToDawn()
         {
@@ -94,6 +87,7 @@ namespace ChaiThela.World
 
         public string GetPhaseLabel()
         {
+            if (timeOfDayHours < 5.0f) return "Late Night";
             if (timeOfDayHours < 7.5f) return "Dawn";
             if (timeOfDayHours < 10.5f) return "Morning Rush";
             if (timeOfDayHours < 16.0f) return "Afternoon";
@@ -106,26 +100,31 @@ namespace ChaiThela.World
             if (timeOfDayHours >= 7.5f && timeOfDayHours < 10.5f) return 1.55f;
             if (timeOfDayHours >= 16.5f && timeOfDayHours < 19.8f) return 1.75f;
             if (timeOfDayHours >= 10.5f && timeOfDayHours < 16.5f) return 0.90f;
-            return 0.35f; // least customers at night!
+            return 0.35f;
         }
 
         public void ApplyLighting()
         {
             float t = timeOfDayHours;
-            float sunElev = Mathf.Sin((t - 6f) / 12f * Mathf.PI); // +1 noon, 0 horizon, -1 midnight
-            float sunYaw = Mathf.Lerp(-65f, 115f, Mathf.InverseLerp(5f, 20f, t));
-            float pitch = Mathf.Lerp(-12f, 56f, Mathf.Clamp01(sunElev));
+
+            // True 360-degree vertical solar arc:
+            // 6 AM = East (+X, Y=0) -> 12 PM = Overhead (Y=+1) -> 6 PM = West (-X, Y=0) -> 12 AM = Below (Y=-1)
+            float angleRad = ((t - 6f) / 24f) * Mathf.PI * 2f;
+            Vector3 sunDir = new Vector3(Mathf.Cos(angleRad), Mathf.Sin(angleRad), -0.32f).normalized;
+            Vector3 moonDir = -sunDir; // Exact opposite side of the sky!
+
+            float nightFactor = Mathf.Clamp01(Mathf.InverseLerp(0.12f, -0.20f, sunDir.y));
 
             Color topCol, horizonCol, sunCol, fogCol, ambCol;
             float sunIntensity;
 
-            if (t >= 6f && t < 8.5f)
+            if (t >= 5.5f && t < 8.5f)
             {
-                float k = Mathf.InverseLerp(6f, 8.5f, t);
+                float k = Mathf.InverseLerp(5.5f, 8.5f, t);
                 topCol = Color.Lerp(GamePalette.Hex("#354A75"), GamePalette.Hex("#3E70A8"), k);
                 horizonCol = Color.Lerp(GamePalette.Hex("#F7A668"), GamePalette.Hex("#F4DCBA"), k);
                 sunCol = Color.Lerp(GamePalette.Hex("#FFB673"), GamePalette.Hex("#FFF0CF"), k);
-                sunIntensity = Mathf.Lerp(0.85f, 1.35f, k);
+                sunIntensity = Mathf.Lerp(0.75f, 1.35f, k);
                 fogCol = Color.Lerp(GamePalette.Hex("#D9A682"), GamePalette.Hex("#DFD2BE"), k);
                 ambCol = Color.Lerp(GamePalette.Hex("#7D7690"), GamePalette.Hex("#8E9AAF"), k);
             }
@@ -145,23 +144,24 @@ namespace ChaiThela.World
                 horizonCol = Color.Lerp(GamePalette.Hex("#F5C17A"), GamePalette.Hex("#E06D4C"), k);
                 sunCol = Color.Lerp(GamePalette.Hex("#FFDA94"), GamePalette.Hex("#FF8A4C"), k);
                 sunIntensity = Mathf.Lerp(1.35f, 0.35f, k);
-                fogCol = Color.Lerp(GamePalette.Hex("#E0B387"), GamePalette.Hex("#473B57"), k);
+                fogCol = Color.Lerp(GamePalette.Hex("#E0B387"), GamePalette.Hex("#3A314A"), k);
                 ambCol = Color.Lerp(GamePalette.Hex("#8F8291"), GamePalette.Hex("#3B3A57"), k);
             }
             else
             {
-                topCol = GamePalette.Hex("#10162B");
-                horizonCol = GamePalette.Hex("#262B47");
+                topCol = GamePalette.Hex("#0E1428");
+                horizonCol = GamePalette.Hex("#212642");
                 sunCol = GamePalette.Hex("#8FA4D6");
-                sunIntensity = 0.24f;
-                fogCol = GamePalette.Hex("#1E2238");
-                ambCol = GamePalette.Hex("#262A42");
+                sunIntensity = 0.28f;
+                fogCol = GamePalette.Hex("#1A1F33");
+                ambCol = GamePalette.Hex("#262B45");
             }
 
             if (SunLight != null)
             {
-                SunLight.transform.rotation = Quaternion.Euler(Mathf.Max(6f, pitch), sunYaw, 0f);
-                SunLight.color = sunCol;
+                Vector3 activeLightDir = sunDir.y >= 0f ? sunDir : moonDir;
+                SunLight.transform.rotation = Quaternion.LookRotation(-activeLightDir, Vector3.up);
+                SunLight.color = sunDir.y >= 0f ? sunCol : GamePalette.Hex("#9EB4E4");
                 SunLight.intensity = sunIntensity;
             }
 
@@ -171,15 +171,17 @@ namespace ChaiThela.World
                 SkyMaterial.SetColor("_HorizonColor", horizonCol);
                 SkyMaterial.SetColor("_BottomColor", fogCol * 0.6f);
                 SkyMaterial.SetColor("_SunColor", sunCol);
-                if (SunLight != null)
-                    SkyMaterial.SetVector("_SunDir", -SunLight.transform.forward);
+                SkyMaterial.SetColor("_MoonColor", GamePalette.Hex("#DCE6FA"));
+                SkyMaterial.SetVector("_SunDir", sunDir);
+                SkyMaterial.SetVector("_MoonDir", moonDir);
+                SkyMaterial.SetFloat("_NightFactor", nightFactor);
             }
 
             RenderSettings.ambientLight = ambCol;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = fogCol;
-            RenderSettings.fogDensity = IsNight ? 0.011f : 0.0055f;
+            RenderSettings.fogDensity = IsNight ? 0.010f : 0.0052f;
         }
     }
 }

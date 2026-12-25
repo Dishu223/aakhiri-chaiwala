@@ -203,13 +203,26 @@ namespace ChaiThela.Gameplay
         private CustomerOrder CreateRandomOrder()
         {
             int preset = UnityEngine.Random.Range(0, 5);
+            // Pick a unique name not currently used by another active customer
+            string chosenName = Names[UnityEngine.Random.Range(0, Names.Length)];
+            for (int tries = 0; tries < 10; tries++)
+            {
+                bool taken = false;
+                for (int i = 0; i < ActiveCustomers.Count; i++)
+                    if (ActiveCustomers[i] != null && ActiveCustomers[i].Order != null && ActiveCustomers[i].Order.CustomerName == chosenName)
+                        taken = true;
+                if (!taken) break;
+                chosenName = Names[UnityEngine.Random.Range(0, Names.Length)];
+            }
+
+            float waitSec = UnityEngine.Random.Range(180f, 300f); // 3 to 5 minutes!
             var order = new CustomerOrder
             {
                 OrderId = _nextOrderId++,
-                CustomerName = Names[UnityEngine.Random.Range(0, Names.Length)],
+                CustomerName = chosenName,
                 RequestLine = Requests[preset],
-                PatienceSeconds = 95f,
-                RemainingSeconds = 95f
+                PatienceSeconds = waitSec,
+                RemainingSeconds = waitSec
             };
 
             switch (preset)

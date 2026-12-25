@@ -6,9 +6,12 @@ Shader "ChaiDusk/SkyGradient"
         _HorizonColor ("Horizon Color", Color) = (0.94, 0.68, 0.42, 1)
         _BottomColor ("Ground Bounce", Color) = (0.20, 0.19, 0.28, 1)
         _SunColor ("Sun Color", Color) = (0.98, 0.84, 0.56, 1)
+        _MoonColor ("Moon Color", Color) = (0.86, 0.90, 0.98, 1)
         _SunDir ("Sun Direction", Vector) = (0.4, 0.35, 0.85, 0)
-        _SunSize ("Sun Size", Range(0.01, 0.2)) = 0.045
+        _MoonDir ("Moon Direction", Vector) = (-0.4, -0.35, -0.85, 0)
+        _SunSize ("Sun Size", Range(0.01, 0.2)) = 0.048
         _Exponent ("Horizon Exponent", Range(0.2, 4.0)) = 0.95
+        _NightFactor ("Night Factor", Range(0.0, 1.0)) = 0.0
     }
 
     SubShader
@@ -29,9 +32,12 @@ Shader "ChaiDusk/SkyGradient"
                 float4 _HorizonColor;
                 float4 _BottomColor;
                 float4 _SunColor;
+                float4 _MoonColor;
                 float4 _SunDir;
+                float4 _MoonDir;
                 float _SunSize;
                 float _Exponent;
+                float _NightFactor;
             CBUFFER_END
 
             struct Attributes
@@ -44,6 +50,13 @@ Shader "ChaiDusk/SkyGradient"
                 float4 positionCS : SV_POSITION;
                 float3 dir : TEXCOORD0;
             };
+
+            float Hash21(float2 p)
+            {
+                p = frac(p * float2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return frac(p.x * p.y);
+            }
 
             Varyings vert(Attributes input)
             {
@@ -65,17 +78,37 @@ Shader "ChaiDusk/SkyGradient"
                 else
                     sky = lerp(_HorizonColor.rgb, _BottomColor.rgb, pow(max(-h, 0.0001), 0.7));
 
-                float sLen = max(length(_SunDir.xyz), 0.0001);
-                float3 sunDir = _SunDir.xyz / sLen;
-                float sunDot = clamp(dot(d, sunDir), 0.0, 1.0);
+                // Sun rises East (+X), arcs UP overhead (+Y), sets West (-X)
+                float3 sunDir = _SunDir.xyz / max(length(_SunDir.xyz), 0.0001);
+                if (sunDir.y > -0.12)
+                {
+                    float sunDot = clamp(dot(d, sunDir), 0.0, 1.0);
+                    float sunFade = smoothstep(-0.12, 0.08, sunDir.y);
+                    float sunHalo = pow(max(sunDot, 0.0001), 22.0) * 0.24 * sunFade;
+                    float sunDisc = smoothstep(1.0 - _SunSize * 0.032, 1.0 - _SunSize * 0.008, sunDot) * 0.72 * sunFade;
+                    sky += _SunColor.rgb * (sunHalo + sunDisc);
+                }
 
-                // Safe soft sun halo & crisp non-exploding disc (stays below Bloom threshold!)
-                float sunHalo = pow(max(sunDot, 0.0001), 24.0) * 0.22;
-                float sunDisc = smoothstep(1.0 - _SunSize * 0.035, 1.0 - _SunSize * 0.008, sunDot) * 0.65;
-                sky += _SunColor.rgb * (sunHalo + sunDisc);
+                // Moon rises from OPPOSITE side!
+                float3 moonDir = _MoonDir.xyz / max(length(_MoonDir.xyz), 0.0001);
+                if (moonDir.y > -0.08)
+                {
+                    float moonDot = clamp(dot(d, moonDir), 0.0, 1.0);
+                    float moonFade = smoothstep(-0.08, 0.12, moonDir.y);
+                    float moonHalo = pow(max(moonDot, 0.0001), 38.0) * 0.20 * moonFade;
+                    float moonDisc = smoothstep(0.9980, 0.9990, moonDot) * 0.85 * moonFade;
+                    sky += _MoonColor.rgb * (moonHalo + moonDisc);
+                }
 
-                // Hard finite clamp prevents HDR/NaN bloom blackouts!
-                sky = clamp(sky, half3(0.0, 0.0, 0.0), half3(0.95, 0.92, 0.88));
+                // Subtle crisp night stars above horizon
+                if (_NightFactor > 0.05 && d.y > 0.05)
+                {
+                    float2 starUv = floor((d.xz / (d.y + 0.35)) * 110.0);
+                    float star = step(0.994, Hash21(starUv)) * smoothstep(0.05, 0.35, d.y);
+                    sky += half3(0.92, 0.94, 1.0) * (star * _NightFactor * 0.75);
+                }
+
+                sky = clamp(sky, half3(0.0, 0.0, 0.0), half3(0.95, 0.92, 0.90));
                 return half4(sky, 1.0);
             }
             ENDHLSL
