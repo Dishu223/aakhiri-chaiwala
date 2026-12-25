@@ -32,8 +32,15 @@ namespace ChaiThela.Domain
         public float CosmeticAppealScore { get; private set; } = 15f;
         public int SeatingCount { get; private set; } = 2;
 
+        // Testing Toggles (requested by user!)
+        public bool FreezeCustomerPatience { get; set; }
+        public bool FreezeWorldTime { get; set; }
+
         private readonly Dictionary<IngredientId, int> _stock = new Dictionary<IngredientId, int>();
         private readonly Dictionary<CupType, int> _cupStock = new Dictionary<CupType, int>();
+        // SEPARATE Underside Compartment Reserve Inventory!
+        private readonly Dictionary<IngredientId, int> _reserveStock = new Dictionary<IngredientId, int>();
+        private readonly Dictionary<CupType, int> _reserveCupStock = new Dictionary<CupType, int>();
         private readonly List<IngredientCatalogEntry> _catalog = new List<IngredientCatalogEntry>();
 
         public IReadOnlyList<IngredientCatalogEntry> Catalog => _catalog;
@@ -59,21 +66,37 @@ namespace ChaiThela.Domain
             _catalog.Add(new IngredientCatalogEntry(IngredientId.Milk, "Full-Cream Milk (1 L)", "Milk", 66, 6, GamePalette.ChaiMilk));
             _catalog.Add(new IngredientCatalogEntry(IngredientId.ChaiPatti, "Chai Patti (250 g)", "Patti", 140, 20, GamePalette.ChaiPattiDark));
             _catalog.Add(new IngredientCatalogEntry(IngredientId.Sugar, "Sugar (1 kg)", "Sugar", 45, 25, GamePalette.SugarCream));
+            _catalog.Add(new IngredientCatalogEntry(IngredientId.Gud, "Gud / Jaggery (500 g)", "Gud", 55, 18, GamePalette.Saffron));
             _catalog.Add(new IngredientCatalogEntry(IngredientId.Adrak, "Adrak / Ginger", "Adrak", 60, 14, GamePalette.AdrakTan));
             _catalog.Add(new IngredientCatalogEntry(IngredientId.Elaichi, "Green Elaichi", "Elaichi", 160, 12, GamePalette.ElaichiGreen));
             _catalog.Add(new IngredientCatalogEntry(IngredientId.KaliMirch, "Kali Mirch", "Mirch", 70, 16, GamePalette.PepperDark));
 
+            // On-deck active stock (shown in [I] Thela Deck Stock!)
             _stock[IngredientId.Water] = 999;
             _stock[IngredientId.Milk] = 10;
             _stock[IngredientId.ChaiPatti] = 18;
             _stock[IngredientId.Sugar] = 20;
+            _stock[IngredientId.Gud] = 12;
             _stock[IngredientId.Adrak] = 10;
             _stock[IngredientId.Elaichi] = 8;
             _stock[IngredientId.KaliMirch] = 10;
 
-            _cupStock[CupType.Paper] = 18;
+            _cupStock[CupType.Paper] = 8;
             _cupStock[CupType.CuttingGlass] = 8;
             _cupStock[CupType.Kulhad] = 8;
+
+            // Underside Compartment Reserve Inventory (separate — open doors with [E]!)
+            _reserveStock[IngredientId.Milk] = 12;
+            _reserveStock[IngredientId.ChaiPatti] = 20;
+            _reserveStock[IngredientId.Sugar] = 25;
+            _reserveStock[IngredientId.Gud] = 16;
+            _reserveStock[IngredientId.Adrak] = 12;
+            _reserveStock[IngredientId.Elaichi] = 10;
+            _reserveStock[IngredientId.KaliMirch] = 12;
+
+            _reserveCupStock[CupType.Paper] = 24;
+            _reserveCupStock[CupType.CuttingGlass] = 12;
+            _reserveCupStock[CupType.Kulhad] = 18;
         }
 
         public int GetStock(IngredientId id)
@@ -106,7 +129,44 @@ namespace ChaiThela.Domain
 
         public void AddCups(CupType type, int amount)
         {
-            _cupStock[type] = GetCupStock(type) + amount;
+            _cupStock[type] = Mathf.Max(0, GetCupStock(type) + amount);
+            OnEconomyChanged?.Invoke();
+        }
+
+        // === SEPARATE UNDERSIDE RESERVE INVENTORY ===
+        public int GetReserveStock(IngredientId id) => _reserveStock.TryGetValue(id, out int v) ? v : 0;
+        public int GetReserveCupStock(CupType t) => _reserveCupStock.TryGetValue(t, out int v) ? v : 0;
+
+        public void AddReserveStock(IngredientId id, int qty)
+        {
+            _reserveStock[id] = Mathf.Max(0, GetReserveStock(id) + qty);
+            OnEconomyChanged?.Invoke();
+        }
+
+        public void TransferReserveToDeck(IngredientId id, int qty)
+        {
+            int take = Mathf.Min(qty, GetReserveStock(id));
+            if (take <= 0) { RaiseToast($"No {id} left in underside reserve!", GamePalette.UiVermilion); return; }
+            _reserveStock[id] -= take;
+            _stock[id] = GetStock(id) + take;
+            RaiseToast($"Restocked +{take} {id} to Thela!", GamePalette.UiSage);
+            OnEconomyChanged?.Invoke();
+        }
+
+        public void TransferReserveCupsToDeck(CupType type, int qty)
+        {
+            int take = Mathf.Min(qty, GetReserveCupStock(type));
+            if (take <= 0) { RaiseToast($"No {type} cups in reserve!", GamePalette.UiVermilion); return; }
+            _reserveCupStock[type] -= take;
+            _cupStock[type] = GetCupStock(type) + take;
+            RaiseToast($"Restocked +{take} {type} cups to Thela!", GamePalette.UiSage);
+            OnEconomyChanged?.Invoke();
+        }
+
+        public void AddTestCash(int amount)
+        {
+            CashINR += amount;
+            RaiseToast($"Test Cash +₹{amount:N0}", GamePalette.Marigold);
             OnEconomyChanged?.Invoke();
         }
 

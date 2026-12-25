@@ -37,6 +37,9 @@ namespace ChaiThela.World
 
         private void Update()
         {
+            if (EconomyDomain.Instance != null && EconomyDomain.Instance.FreezeWorldTime)
+                return;
+
             timeOfDayHours += (Time.deltaTime * inGameMinutesPerRealSecond) / 60f;
             if (timeOfDayHours >= 24f)
             {

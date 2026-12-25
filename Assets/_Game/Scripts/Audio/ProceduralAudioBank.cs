@@ -80,6 +80,15 @@ namespace ChaiThela.Audio
         public void PlaySweep() => Play(_sweepClip, 0.65f, UnityEngine.Random.Range(0.9f, 1.12f));
         public void PlaySpray() => Play(_sprayClip, 0.5f, UnityEngine.Random.Range(0.92f, 1.08f));
         public void PlayHorn() => Play(_hornClip, 0.6f, UnityEngine.Random.Range(0.94f, 1.05f));
+        public void PlayPop() => Play(_clickClip, 0.65f, UnityEngine.Random.Range(1.25f, 1.55f));
+        public void PlayCrunch() => Play(_sweepClip, 0.72f, UnityEngine.Random.Range(1.35f, 1.65f));
+        public void PlaySlapHit() => Play(_badClip, 0.9f, UnityEngine.Random.Range(1.6f, 2.0f));
+        public void PlayCashCascade()
+        {
+            Play(_coinClip, 0.85f, 1.0f);
+            Play(_bellClip, 0.45f, 1.45f);
+        }
+        public void PlayRotateTick() => Play(_clickClip, 0.28f, 1.4f);
 
         public void SetBoiling(bool active, float intensity)
         {
