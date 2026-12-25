@@ -35,6 +35,7 @@ namespace ChaiThela.EditorTools
             var sys = new GameObject("_GameSystems");
             sys.AddComponent<EconomyDomain>();
             sys.AddComponent<ProceduralAudioBank>();
+            sys.AddComponent<AimHighlighter>();
             var timeCycle = sys.AddComponent<TimeCycleController>();
 
             // Skybox & Lighting
@@ -62,9 +63,9 @@ namespace ChaiThela.EditorTools
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.ACES);
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.92f);
-            bloom.intensity.Override(0.62f);
-            bloom.scatter.Override(0.65f);
+            bloom.threshold.Override(1.25f);
+            bloom.intensity.Override(0.26f);
+            bloom.scatter.Override(0.45f);
             var vig = profile.Add<Vignette>(true);
             vig.intensity.Override(0.22f);
             vig.smoothness.Override(0.45f);
@@ -179,8 +180,40 @@ namespace ChaiThela.EditorTools
             tc.SlotGlassShowcase = BuildCosmeticGlassShowcase(root.transform, brassMat);
             tc.SlotBellAndRadio = BuildCosmeticBellAndRadio(root.transform, brassMat);
 
-            // === COOKING STATION (Stove + Knob + Patila + 6 Dabbe + Jugs + Spoon + Cups!) ===
+            // Detailed Underside Storage Compartment (opens Minecraft-style Storage UI with [E] / [I]!)
+            var storageBay = new GameObject("Thela_UndersideStorage");
+            storageBay.transform.SetParent(root.transform, false);
+            storageBay.transform.localPosition = new Vector3(0.26f, 0.50f, -0.44f);
+            ProceduralMeshFactory.MakePrimitive("DoorL", PrimitiveType.Cube, darkWood, storageBay.transform, new Vector3(-0.24f, 0, 0), Vector3.zero, new Vector3(0.44f, 0.42f, 0.04f));
+            ProceduralMeshFactory.MakePrimitive("DoorR", PrimitiveType.Cube, darkWood, storageBay.transform, new Vector3(0.24f, 0, 0), Vector3.zero, new Vector3(0.44f, 0.42f, 0.04f));
+            ProceduralMeshFactory.MakePrimitive("HandleL", PrimitiveType.Cylinder, brassMat, storageBay.transform, new Vector3(-0.08f, 0.02f, -0.035f), new Vector3(0, 0, 0), new Vector3(0.022f, 0.055f, 0.022f));
+            ProceduralMeshFactory.MakePrimitive("HandleR", PrimitiveType.Cylinder, brassMat, storageBay.transform, new Vector3(0.08f, 0.02f, -0.035f), new Vector3(0, 0, 0), new Vector3(0.022f, 0.055f, 0.022f));
+            ProceduralMeshFactory.MakePrimitive("CashGallaDrawer", PrimitiveType.Cube, accentMat, storageBay.transform, new Vector3(0.0f, 0.28f, -0.02f), Vector3.zero, new Vector3(0.92f, 0.12f, 0.05f));
+            ProceduralMeshFactory.MakePrimitive("SpareCrate", PrimitiveType.Cube, GamePalette.MakeToon("Mat_SpareCrate", GamePalette.WallOchre), root.transform, new Vector3(0.32f, 0.38f, 0.02f), Vector3.zero, new Vector3(0.42f, 0.22f, 0.34f));
+            var stCol = storageBay.AddComponent<BoxCollider>();
+            stCol.size = new Vector3(0.98f, 0.52f, 0.24f);
+            storageBay.AddComponent<ThelaStorageCompartment>();
+
+            // Physical Brass Light Switch on right front corner pole ([E] Lights ON/OFF!)
+            var swGo = new GameObject("Thela_LightSwitch");
+            swGo.transform.SetParent(root.transform, false);
+            swGo.transform.localPosition = new Vector3(0.94f, 1.38f, -0.48f);
+            ProceduralMeshFactory.MakePrimitive("Plate", PrimitiveType.Cube, brassMat, swGo.transform, Vector3.zero, Vector3.zero, new Vector3(0.085f, 0.12f, 0.03f));
+            var lever = ProceduralMeshFactory.MakePrimitive("Lever", PrimitiveType.Cube, ironMat, swGo.transform, new Vector3(0, 0, -0.032f), new Vector3(-28, 0, 0), new Vector3(0.022f, 0.06f, 0.022f));
+            var swCol = swGo.AddComponent<BoxCollider>();
+            swCol.size = new Vector3(0.14f, 0.16f, 0.12f);
+            var swComp = swGo.AddComponent<ThelaLightSwitch>();
+            swComp.Owner = tc;
+            swComp.Lever = lever.transform;
+
+            // === COOKING STATION (Stove + Knob + Patila + Mortar + Tray + 6 Dabbe + Jugs + Spoon + Cups!) ===
             var patila = BuildCookingStation(root.transform, steelMat, brassMat, ironMat);
+
+            // Brass Okhli-Musal (Mortar & Pestle) for crushing Adrak & Elaichi!
+            BuildMortarPestle(root.transform, brassMat, new Vector3(0.06f, 0.98f, 0.12f));
+
+            // Multi-Cup Serving Tray sitting cleanly on open deck space!
+            BuildServingTray(root.transform, brassMat, steelMat, new Vector3(0.42f, 0.99f, 0.16f));
 
             // Cup Dispensers on right side of deck
             BuildCupDispenser(root.transform, CupType.Kulhad, "Kulhad Stack", new Vector3(0.68f, 1.00f, -0.18f));
@@ -217,20 +250,20 @@ namespace ChaiThela.EditorTools
             ProceduralMeshFactory.MakePrimitive("Grate1", PrimitiveType.Cube, ironMat, stove.transform, new Vector3(0, 0.098f, 0), Vector3.zero, new Vector3(0.26f, 0.014f, 0.018f));
             ProceduralMeshFactory.MakePrimitive("Grate2", PrimitiveType.Cube, ironMat, stove.transform, new Vector3(0, 0.098f, 0), new Vector3(0, 90, 0), new Vector3(0.26f, 0.014f, 0.018f));
 
-            // Animated flame ring
+            // Tight low blue burner flame ring (NO giant glowing column!)
             var flame = ProceduralMeshFactory.MakePrimitive("GasFlame", PrimitiveType.Cylinder,
-                GamePalette.MakeToon("Mat_Flame", GamePalette.FlameBlue, 0.5f, 0.1f, 0f, GamePalette.FlameBlue * 2.2f),
-                stove.transform, new Vector3(0, 0.10f, 0), Vector3.zero, new Vector3(0.16f, 0.024f, 0.16f));
+                GamePalette.MakeToon("Mat_Flame", GamePalette.FlameBlue, 0.25f, 0.1f, 0f, GamePalette.FlameBlue * 1.15f),
+                stove.transform, new Vector3(0, 0.094f, 0), Vector3.zero, new Vector3(0.135f, 0.011f, 0.135f));
             flame.SetActive(false);
 
             var fLightGo = new GameObject("FlameLight");
             fLightGo.transform.SetParent(stove.transform, false);
-            fLightGo.transform.localPosition = new Vector3(0, 0.16f, 0);
+            fLightGo.transform.localPosition = new Vector3(0, 0.14f, 0);
             var fLight = fLightGo.AddComponent<Light>();
             fLight.type = LightType.Point;
             fLight.color = GamePalette.FlameOrange;
-            fLight.range = 1.8f;
-            fLight.intensity = 0.8f;
+            fLight.range = 1.15f;
+            fLight.intensity = 0.55f;
             fLight.enabled = false;
 
             // Patila saucepan sitting cleanly on stove grate
@@ -254,24 +287,37 @@ namespace ChaiThela.EditorTools
             col.center = new Vector3(0, 0.09f, 0);
             Object.DestroyImmediate(pCol);
 
-            // Steam particles
+            // Subtle silky steam particles using radial Gaussian puff texture (ZERO squares!)
             var steamGo = new GameObject("SteamFX");
             steamGo.transform.SetParent(patGo.transform, false);
-            steamGo.transform.localPosition = new Vector3(0, 0.16f, 0);
+            steamGo.transform.localPosition = new Vector3(0, 0.155f, 0);
             var ps = steamGo.AddComponent<ParticleSystem>();
             var main = ps.main;
-            main.startLifetime = 1.6f;
-            main.startSpeed = 0.38f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
-            main.startColor = new Color(1f, 0.96f, 0.90f, 0.42f);
-            main.maxParticles = 40;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.22f, 0.36f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
+            main.startColor = new Color(1f, 0.96f, 0.90f, 0.28f);
+            main.maxParticles = 28;
+            main.gravityModifier = -0.06f;
             var em = ps.emission;
-            em.rateOverTime = 14f;
+            em.rateOverTime = 8f;
             em.enabled = false;
             var sh = ps.shape;
             sh.shapeType = ParticleSystemShapeType.Circle;
-            sh.radius = 0.09f;
-            ps.GetComponent<ParticleSystemRenderer>().material = GamePalette.MakeLitTransparent("Mat_Steam", new Color(1f, 0.97f, 0.92f, 0.36f));
+            sh.radius = 0.08f;
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.45f), new Keyframe(0.5f, 1.0f), new Keyframe(1f, 1.35f)));
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.65f, 0.25f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = grad;
+            var psr = ps.GetComponent<ParticleSystemRenderer>();
+            psr.material = ParticleTextureFactory.GetSteamMaterial();
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
 
             var patila = patGo.AddComponent<ChaiPatila>();
             patila.LiquidDisc = liq.transform;
@@ -352,6 +398,66 @@ namespace ChaiThela.EditorTools
             grab.HeldLocalRot = new Vector3(8f, 18f, 0f);
         }
 
+        private static void BuildMortarPestle(Transform parent, Material brassMat, Vector3 pos)
+        {
+            var go = new GameObject("Prop_MortarPestle");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.AddComponent<BlenderAssetSlot>().AssetName = "Prop_MortarPestle";
+
+            ProceduralMeshFactory.MakePrimitive("Base", PrimitiveType.Cylinder, brassMat, go.transform, new Vector3(0, 0.055f, 0), Vector3.zero, new Vector3(0.115f, 0.055f, 0.115f));
+            var pestle = ProceduralMeshFactory.MakePrimitive("Pestle", PrimitiveType.Cylinder, brassMat, go.transform, new Vector3(0.014f, 0.118f, 0), new Vector3(0, 0, -24), new Vector3(0.025f, 0.075f, 0.025f));
+            var contents = ProceduralMeshFactory.MakePrimitive("Contents", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_MortarFill", GamePalette.AdrakTan), go.transform, new Vector3(0, 0.098f, 0), Vector3.zero, new Vector3(0.058f, 0.03f, 0.058f));
+            contents.SetActive(false);
+
+            var dustGo = new GameObject("SpiceDustFX");
+            dustGo.transform.SetParent(go.transform, false);
+            dustGo.transform.localPosition = new Vector3(0, 0.12f, 0);
+            var dps = dustGo.AddComponent<ParticleSystem>();
+            var dm = dps.main;
+            dm.loop = false;
+            dm.playOnAwake = false;
+            dm.startLifetime = 0.45f;
+            dm.startSpeed = 0.65f;
+            dm.startSize = 0.06f;
+            var dem = dps.emission;
+            dem.enabled = true;
+            dem.SetBursts(new[] { new ParticleSystem.Burst(0f, 8) });
+            dps.GetComponent<ParticleSystemRenderer>().material = ParticleTextureFactory.GetSpiceDustMaterial();
+
+            var col = go.AddComponent<BoxCollider>();
+            col.size = new Vector3(0.15f, 0.18f, 0.15f);
+            col.center = new Vector3(0, 0.09f, 0);
+            var mp = go.AddComponent<MortarPestle>();
+            mp.PestleTransform = pestle.transform;
+            mp.DustParticles = dps;
+            mp.ContentsVisual = contents;
+        }
+
+        private static void BuildServingTray(Transform parent, Material brassMat, Material steelMat, Vector3 pos)
+        {
+            var go = new GameObject("Prop_ServingTray");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.AddComponent<BlenderAssetSlot>().AssetName = "Prop_ServingTray";
+
+            ProceduralMeshFactory.MakePrimitive("TrayDeck", PrimitiveType.Cube, steelMat, go.transform, new Vector3(0, 0.012f, 0), Vector3.zero, new Vector3(0.38f, 0.024f, 0.28f));
+            ProceduralMeshFactory.MakePrimitive("RimF", PrimitiveType.Cube, brassMat, go.transform, new Vector3(0, 0.026f, 0.135f), Vector3.zero, new Vector3(0.39f, 0.028f, 0.018f));
+            ProceduralMeshFactory.MakePrimitive("RimB", PrimitiveType.Cube, brassMat, go.transform, new Vector3(0, 0.026f, -0.135f), Vector3.zero, new Vector3(0.39f, 0.028f, 0.018f));
+            ProceduralMeshFactory.MakePrimitive("RimL", PrimitiveType.Cube, brassMat, go.transform, new Vector3(-0.185f, 0.026f, 0), Vector3.zero, new Vector3(0.018f, 0.028f, 0.28f));
+            ProceduralMeshFactory.MakePrimitive("RimR", PrimitiveType.Cube, brassMat, go.transform, new Vector3(0.185f, 0.026f, 0), Vector3.zero, new Vector3(0.018f, 0.028f, 0.28f));
+
+            var col = go.AddComponent<BoxCollider>();
+            col.size = new Vector3(0.40f, 0.06f, 0.30f);
+            col.center = new Vector3(0, 0.03f, 0);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            var tray = go.AddComponent<ServingTray>();
+            tray.DisplayName = "Serving Tray";
+            tray.HeldLocalPos = new Vector3(0.0f, -0.26f, 0.54f);
+            tray.HeldLocalRot = new Vector3(12f, 0f, 0f);
+        }
+
         private static void BuildSpoon(Transform parent, Material steelMat, Vector3 pos)
         {
             var go = new GameObject("Prop_Spoon_Tea");
@@ -361,15 +467,18 @@ namespace ChaiThela.EditorTools
 
             ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, steelMat, go.transform, Vector3.zero, new Vector3(0, 22, 0), new Vector3(0.018f, 0.008f, 0.18f));
             ProceduralMeshFactory.MakePrimitive("Bowl", PrimitiveType.Sphere, steelMat, go.transform, new Vector3(-0.032f, 0.002f, -0.095f), Vector3.zero, new Vector3(0.045f, 0.016f, 0.068f));
+            var scoop = ProceduralMeshFactory.MakePrimitive("ScoopMound", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_SpoonScoop", GamePalette.ChaiPattiDark), go.transform, new Vector3(-0.032f, 0.016f, -0.095f), Vector3.zero, new Vector3(0.036f, 0.022f, 0.044f));
+            scoop.SetActive(false);
 
             var col = go.AddComponent<BoxCollider>();
-            col.size = new Vector3(0.10f, 0.06f, 0.24f);
+            col.size = new Vector3(0.11f, 0.06f, 0.25f);
             var rb = go.AddComponent<Rigidbody>();
             rb.isKinematic = true;
 
             var grab = go.AddComponent<GrabbableItem>();
             grab.Kind = ToolKind.Spoon;
             grab.DisplayName = "Tea Spoon";
+            grab.ScoopVisual = scoop;
             grab.HomeAnchor = parent;
             grab.HeldLocalPos = new Vector3(0.28f, -0.22f, 0.46f);
             grab.HeldLocalRot = new Vector3(24f, -14f, 0f);
@@ -426,8 +535,8 @@ namespace ChaiThela.EditorTools
             var light = lg.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = GamePalette.WarmBulbGlow;
-            light.range = 6.5f;
-            light.intensity = 1.6f;
+            light.range = 5.5f;
+            light.intensity = 1.0f;
             tc.StallLights.Add(light);
             return go;
         }
@@ -460,8 +569,8 @@ namespace ChaiThela.EditorTools
             var light = lg.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = GamePalette.DiwaliWarm;
-            light.range = 8.5f;
-            light.intensity = 2.4f;
+            light.range = 6.5f;
+            light.intensity = 1.35f;
             tc.StallLights.Add(light);
             return go;
         }
@@ -636,7 +745,7 @@ namespace ChaiThela.EditorTools
             sh.shapeType = ParticleSystemShapeType.Cone;
             sh.angle = 8f;
             sh.radius = 0.04f;
-            ps.GetComponent<ParticleSystemRenderer>().material = GamePalette.MakeLitTransparent("Mat_WaterDrop", new Color(0.68f, 0.92f, 1.0f, 0.72f));
+            ps.GetComponent<ParticleSystemRenderer>().material = ParticleTextureFactory.GetWaterDropMaterial();
             ps.Stop();
             return ps;
         }
@@ -690,7 +799,7 @@ namespace ChaiThela.EditorTools
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.referenceResolution = new Vector2(1520, 855);
 
             var ui = canvasGo.AddComponent<PrototypeUIController>();
 
@@ -809,29 +918,50 @@ namespace ChaiThela.EditorTools
                 TextAnchor.MiddleLeft, FontStyle.Normal);
             ui.PromptCard = prompt.gameObject;
 
-            // ==================== BOTTOM-LEFT HELD ITEM PILL ====================
+            // ==================== CUSTOMER AIM ORDER FOCUS PANEL ====================
+            var custPanel = UIThemeFactory.CreatePanel("CustomerFocusCard", canvasGo.transform,
+                new Color(GamePalette.UiParchment.r, GamePalette.UiParchment.g, GamePalette.UiParchment.b, 0.97f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(165, 22), new Vector2(288, 128), true, 14);
+            UIThemeFactory.AddBrassBorder(custPanel, GamePalette.UiBrass, 2.2f, 14);
+            ui.CustomerFocusNameText = UIThemeFactory.CreateFixedText("CFName", custPanel, "Customer", 17, GamePalette.UiEspresso,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(14, -10), new Vector2(-84, 24),
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            var cfPrice = UIThemeFactory.CreatePanel("CFPricePill", custPanel, GamePalette.UiEspresso,
+                new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -10), new Vector2(54, 24), false, 8);
+            ui.CustomerFocusPriceText = UIThemeFactory.CreateText("CFPrice", cfPrice, "₹20", 13, GamePalette.Marigold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            ui.CustomerFocusQuoteText = UIThemeFactory.CreateFixedText("CFQuote", custPanel, "\"Ek cutting kadak!\"", 12, GamePalette.UiMutedText,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -39), new Vector2(-28, 38),
+                TextAnchor.UpperLeft, FontStyle.Italic);
+            ui.CustomerFocusSpecsText = UIThemeFactory.CreateFixedText("CFSpecs", custPanel, "Kulhad · Adrak · Elaichi", 14, GamePalette.UiVermilion,
+                new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(-28, 28),
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            ui.CustomerFocusPanel = custPanel.gameObject;
+
+            // ==================== BOTTOM-LEFT DUAL HANDS PILL ====================
             var heldPill = UIThemeFactory.CreatePanel("HeldPill", canvasGo.transform,
-                new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.89f),
-                new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(292, 46), true, 14);
-            UIThemeFactory.AddBrassBorder(heldPill, new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.65f), 1.4f, 14);
+                new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.91f),
+                new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(418, 48), true, 14);
+            UIThemeFactory.AddBrassBorder(heldPill, new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.7f), 1.5f, 14);
             UIThemeFactory.CreateIcon("HeldIcon", heldPill, UIThemeFactory.GetCupIconSprite(), GamePalette.Marigold,
                 new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(22, 22));
-            ui.HeldItemText = UIThemeFactory.CreateFixedText("HeldText", heldPill, "Hands Free", 14, GamePalette.UiParchment,
-                new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0.5f), new Vector2(44, 0), new Vector2(-58, 28),
+            ui.HeldItemText = UIThemeFactory.CreateFixedText("HeldText", heldPill, "[R] Empty   |   L: Empty", 14, GamePalette.UiParchment,
+                new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0.5f), new Vector2(44, 0), new Vector2(-56, 30),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
 
             // ==================== BOTTOM-RIGHT KEYCAP BAR ====================
             var keysPill = UIThemeFactory.CreatePanel("KeyBar", canvasGo.transform,
-                new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.86f),
-                new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-28, 24), new Vector2(468, 46), true, 14);
-            UIThemeFactory.AddBrassBorder(keysPill, new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.50f), 1.2f, 14);
+                new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.88f),
+                new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-28, 24), new Vector2(616, 48), true, 14);
+            UIThemeFactory.AddBrassBorder(keysPill, new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.55f), 1.3f, 14);
 
             (string key, string label, float xOffset)[] barKeys =
             {
                 ("Tab", "Phone", 14f),
-                ("C", "Decor", 128f),
-                ("Q", "Drop", 232f),
-                ("H", "Controls", 330f)
+                ("C", "Decor", 122f),
+                ("I", "Storage", 214f),
+                ("M", "Move", 318f),
+                ("Q", "Place", 412f),
+                ("H", "Help", 506f)
             };
             for (int i = 0; i < barKeys.Length; i++)
             {
@@ -839,7 +969,7 @@ namespace ChaiThela.EditorTools
                 UIThemeFactory.CreateKeycapBadge($"K_{barKeys[i].key}", keysPill, barKeys[i].key, GamePalette.UiParchment, GamePalette.UiEspresso,
                     new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(barKeys[i].xOffset, 0), new Vector2(kw, 26), 11);
                 UIThemeFactory.CreateFixedText($"L_{barKeys[i].key}", keysPill, barKeys[i].label, 12, GamePalette.UiParchmentDark,
-                    new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(barKeys[i].xOffset + kw + 8f, 0), new Vector2(68, 24),
+                    new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(barKeys[i].xOffset + kw + 7f, 0), new Vector2(68, 24),
                     TextAnchor.MiddleLeft, FontStyle.Bold);
             }
 
@@ -903,15 +1033,15 @@ namespace ChaiThela.EditorTools
             // Clean two-column aligned controls list
             (string keys, string desc)[] rows =
             {
-                ("WASD / Shift", "Walk around the Chauraha  ·  Hold Shift to sprint"),
-                ("E / Left Click", "Grab tools, scoop spices, pour chai, ignite stove & serve"),
-                ("F / Right Click", "Place stool or table  ·  Empty & rinse patila"),
-                ("Q / G", "Return held tool to deck  ·  Toss item"),
+                ("WASD / LShift", "Walk around the Chauraha  ·  Hold Left Shift to sprint"),
+                ("1 / 2 / Scroll", "Switch Right & Left hand (empty cups stack up to 6!)"),
+                ("E / Left Click", "Grab, scoop w/ Spoon, crush in Mortar, pour, swing Broom"),
+                ("Q / Right Click", "Place held item anywhere with preview (Tray, Cups, Stools)"),
+                ("G", "Toss held item with physics"),
                 ("Space / Click", "Stop the gold timing needle while brewing chai"),
-                ("Tab / P", "Open Chai Phone (Ghadi, KiranaKart Delivery, Hisab)"),
-                ("C", "Open Thela Decor & Live Paint Switcher"),
-                ("H / Esc", "Toggle this controls card  ·  Close open panels"),
-                ("Push Handles", "Press [E] on rear cart handles to push the entire Thela!")
+                ("Tab / P", "Chai Phone (Ghadi, Sleep, KiranaKart Delivery, Hisab)"),
+                ("I / Storage", "Open Thela Underside Storage Grid Inventory"),
+                ("C  /  M", "Decor & Lights drawer  ·  Move / Push the whole Thela!")
             };
             for (int i = 0; i < rows.Length; i++)
             {

@@ -396,11 +396,11 @@ namespace ChaiThela.Core
                 MakePrimitive("Satchel", PrimitiveType.Cube, GamePalette.MakeToon("Mat_Satchel", GamePalette.DarkWood), root.transform, new Vector3(0.24f, 0.80f, 0.02f), new Vector3(0, 0, 8), new Vector3(0.09f, 0.24f, 0.28f));
             }
 
-            // Arms
-            MakePrimitive("Arm_L", PrimitiveType.Capsule, topMat, root.transform, new Vector3(-0.265f, 1.02f, 0), new Vector3(0, 0, 10), new Vector3(0.115f, 0.28f, 0.115f));
-            MakePrimitive("Arm_R", PrimitiveType.Capsule, topMat, root.transform, new Vector3(0.265f, 1.02f, 0), new Vector3(0, 0, -10), new Vector3(0.115f, 0.28f, 0.115f));
-            MakePrimitive("Hand_L", PrimitiveType.Sphere, skinMat, root.transform, new Vector3(-0.305f, 0.77f, 0.03f), Vector3.zero, new Vector3(0.085f, 0.085f, 0.085f));
-            MakePrimitive("Hand_R", PrimitiveType.Sphere, skinMat, root.transform, new Vector3(0.305f, 0.77f, 0.03f), Vector3.zero, new Vector3(0.085f, 0.085f, 0.085f));
+            // Arms tucked naturally to shoulders (no floating side gaps!)
+            MakePrimitive("Arm_L", PrimitiveType.Capsule, topMat, root.transform, new Vector3(-0.225f, 1.00f, 0.01f), new Vector3(4, 0, 4), new Vector3(0.115f, 0.27f, 0.115f));
+            MakePrimitive("Arm_R", PrimitiveType.Capsule, topMat, root.transform, new Vector3(0.225f, 1.00f, 0.01f), new Vector3(4, 0, -4), new Vector3(0.115f, 0.27f, 0.115f));
+            MakePrimitive("Hand_L", PrimitiveType.Sphere, skinMat, root.transform, new Vector3(-0.242f, 0.75f, 0.028f), Vector3.zero, new Vector3(0.085f, 0.085f, 0.085f));
+            MakePrimitive("Hand_R", PrimitiveType.Sphere, skinMat, root.transform, new Vector3(0.242f, 0.75f, 0.028f), Vector3.zero, new Vector3(0.085f, 0.085f, 0.085f));
 
             // Head & expressive eyes/nose/hair
             var head = new GameObject("Head");

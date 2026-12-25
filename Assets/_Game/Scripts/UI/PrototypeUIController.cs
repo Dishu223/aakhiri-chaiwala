@@ -67,6 +67,19 @@ namespace ChaiThela.UI
         public Image[] PaintSelectionRings;
         public GameObject[] PaintCheckBadges;
 
+        [Header("Customer Aim Focus Panel")]
+        public GameObject CustomerFocusPanel;
+        public Text CustomerFocusNameText;
+        public Text CustomerFocusQuoteText;
+        public Text CustomerFocusSpecsText;
+        public Text CustomerFocusPriceText;
+
+        [Header("Thela Storage Inventory (Minecraft-Style)")]
+        public GameObject StoragePanel;
+        public Transform StorageGridRoot;
+
+        private bool _storageOpen;
+
         private struct OrderTicketBinding
         {
             public GameObject Root;
@@ -123,6 +136,8 @@ namespace ChaiThela.UI
             {
                 PlayerInteractor.Instance.OnPromptChanged += UpdatePrompt;
                 PlayerInteractor.Instance.OnHeldChanged += UpdateHeld;
+                PlayerInteractor.Instance.OnHandsChanged += UpdateHandsHud;
+                PlayerInteractor.Instance.OnAimedCustomerChanged += UpdateAimedCustomerUI;
             }
             if (AmbientNpcSpawner.Instance != null)
             {
@@ -136,8 +151,12 @@ namespace ChaiThela.UI
             if (PhonePanel != null) PhonePanel.SetActive(false);
             if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
             if (ControlsOverlay != null) ControlsOverlay.SetActive(false);
+            if (CustomerFocusPanel != null) CustomerFocusPanel.SetActive(false);
+            if (StoragePanel != null) StoragePanel.SetActive(false);
             if (PromptCard != null) PromptCard.SetActive(false);
             if (ToastPanel != null) ToastPanel.gameObject.SetActive(false);
+
+            UpdateHandsHud();
 
             RefreshHud();
             RefreshCosmeticsUI();
@@ -183,6 +202,8 @@ namespace ChaiThela.UI
             {
                 PlayerInteractor.Instance.OnPromptChanged -= UpdatePrompt;
                 PlayerInteractor.Instance.OnHeldChanged -= UpdateHeld;
+                PlayerInteractor.Instance.OnHandsChanged -= UpdateHandsHud;
+                PlayerInteractor.Instance.OnAimedCustomerChanged -= UpdateAimedCustomerUI;
             }
             if (AmbientNpcSpawner.Instance != null)
             {
@@ -203,12 +224,15 @@ namespace ChaiThela.UI
                     TogglePhone();
                 else if (kb.cKey.wasPressedThisFrame)
                     ToggleCosmetics();
+                else if (kb.iKey.wasPressedThisFrame)
+                    ToggleStorageInventory();
                 else if (kb.hKey.wasPressedThisFrame)
                     ToggleControls();
                 else if (kb.escapeKey.wasPressedThisFrame)
                 {
                     if (_phoneOpen) TogglePhone();
                     else if (_cosmeticsOpen) ToggleCosmetics();
+                    else if (_storageOpen) ToggleStorageInventory();
                     else if (_controlsOpen) ToggleControls();
                 }
             }
@@ -400,9 +424,169 @@ namespace ChaiThela.UI
 
         private void RefreshCursor()
         {
-            bool free = _phoneOpen || _cosmeticsOpen;
+            bool free = _phoneOpen || _cosmeticsOpen || _storageOpen;
             if (PlayerController.Instance != null)
                 PlayerController.Instance.SetCursorFree(free);
+        }
+
+        public void ToggleStorageInventory()
+        {
+            _storageOpen = !_storageOpen;
+            if (_storageOpen)
+            {
+                _phoneOpen = false; _cosmeticsOpen = false;
+                if (PhonePanel != null) PhonePanel.SetActive(false);
+                if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
+                EnsureStoragePanelAndPopulate();
+            }
+            if (StoragePanel != null) StoragePanel.SetActive(_storageOpen);
+            RefreshCursor();
+        }
+
+        public void ToggleMasterLights()
+        {
+            if (ThelaController.Instance == null) return;
+            bool next = !ThelaController.Instance.MasterLightsOn;
+            ThelaController.Instance.SetMasterLights(next);
+            EconomyDomain.Instance?.RaiseToast(next ? "Thela Lights ON" : "Thela Lights OFF", GamePalette.UiBrass);
+        }
+
+        private void EnsureStoragePanelAndPopulate()
+        {
+            if (StoragePanel == null)
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                var panel = UIThemeFactory.CreatePanel("StorageInventory_Minecraft", canvas.transform,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.96f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(610, 405), true, 16);
+                UIThemeFactory.AddBrassBorder(panel, GamePalette.UiBrass, 2.5f, 16);
+
+                UIThemeFactory.CreateFixedText("Hdr", panel, "THELA UNDERSIDE STORAGE  [I]", 17, GamePalette.Marigold,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-80, 28),
+                    TextAnchor.MiddleLeft, FontStyle.Bold);
+
+                var closeBtn = UIThemeFactory.CreateStyledButton("Close", panel, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment,
+                    new Vector2(268, 174), new Vector2(36, 32), 18);
+                closeBtn.onClick.AddListener(ToggleStorageInventory);
+
+                var sub = UIThemeFactory.CreateFixedText("Sub", panel, "Click a slot to grab spare stock directly into your hand!", 12, GamePalette.UiParchmentDark,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -42), new Vector2(-48, 22),
+                    TextAnchor.MiddleLeft);
+
+                var gridGo = new GameObject("Grid", typeof(RectTransform), typeof(GridLayoutGroup));
+                gridGo.transform.SetParent(panel, false);
+                var grt = gridGo.GetComponent<RectTransform>();
+                grt.anchorMin = new Vector2(0.5f, 0.5f);
+                grt.anchorMax = new Vector2(0.5f, 0.5f);
+                grt.anchoredPosition = new Vector2(0, -24);
+                grt.sizeDelta = new Vector2(548, 290);
+                var grid = gridGo.GetComponent<GridLayoutGroup>();
+                grid.cellSize = new Vector2(126, 86);
+                grid.spacing = new Vector2(12, 12);
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = 4;
+
+                StoragePanel = panel.gameObject;
+                StorageGridRoot = gridGo.transform;
+            }
+
+            for (int i = StorageGridRoot.childCount - 1; i >= 0; i--)
+                Destroy(StorageGridRoot.GetChild(i).gameObject);
+
+            var eco = EconomyDomain.Instance;
+            if (eco == null) return;
+
+            (string label, int count, System.Action onClick)[] slots =
+            {
+                ("Milk (1L)", eco.GetStock(IngredientId.Milk), () => TakeFromStorageToast("Milk ready on deck Milk Jug!")),
+                ("Chai Patti", eco.GetStock(IngredientId.ChaiPatti), () => TakeFromStorageToast("Scoop Chai Patti with Spoon!")),
+                ("Sugar", eco.GetStock(IngredientId.Sugar), () => TakeFromStorageToast("Scoop Sugar with Spoon!")),
+                ("Adrak", eco.GetStock(IngredientId.Adrak), () => GrabRawFromStorage(IngredientId.Adrak)),
+                ("Elaichi", eco.GetStock(IngredientId.Elaichi), () => GrabRawFromStorage(IngredientId.Elaichi)),
+                ("Kali Mirch", eco.GetStock(IngredientId.KaliMirch), () => TakeFromStorageToast("Scoop Kali Mirch with Spoon!")),
+                ("Kulhad Cups", eco.GetCupStock(CupType.Kulhad), () => GrabCupFromStorage(CupType.Kulhad)),
+                ("Cutting Glass", eco.GetCupStock(CupType.CuttingGlass), () => GrabCupFromStorage(CupType.CuttingGlass)),
+                ("Paper Cups", eco.GetCupStock(CupType.Paper), () => GrabCupFromStorage(CupType.Paper)),
+                ("Order +Milk", 66, () => OrderIngredient((int)IngredientId.Milk)),
+                ("Order +Adrak", 60, () => OrderIngredient((int)IngredientId.Adrak)),
+                ("Order +Kulhad", 100, () => OrderCups((int)CupType.Kulhad))
+            };
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var s = slots[i];
+                bool isOrder = i >= 9;
+                Color bg = isOrder ? GamePalette.UiEspressoSoft : GamePalette.UiParchment;
+                Color tc = isOrder ? GamePalette.Marigold : GamePalette.UiEspresso;
+                var slotRt = UIThemeFactory.CreatePanel($"Slot_{i}", StorageGridRoot, bg,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(126, 86), false, 10);
+                UIThemeFactory.AddBrassBorder(slotRt, isOrder ? GamePalette.UiVermilion : GamePalette.UiBrass, 1.5f, 10);
+                var btn = slotRt.gameObject.AddComponent<Button>();
+                var cb = btn.colors; cb.highlightedColor = new Color(1.08f, 1.04f, 0.94f, 1f); btn.colors = cb;
+                btn.navigation = new Navigation { mode = Navigation.Mode.None };
+                var captured = s.onClick;
+                btn.onClick.AddListener(() => { captured?.Invoke(); EnsureStoragePanelAndPopulate(); });
+
+                var lbl = UIThemeFactory.CreateFixedText("Name", slotRt, s.label, 12, tc,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(-12, 24),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                string countStr = isOrder ? $"₹{s.count}" : $"×{s.count}";
+                UIThemeFactory.CreateFixedText("Count", slotRt, countStr, 20, isOrder ? GamePalette.UiParchment : (s.count <= 2 ? GamePalette.UiVermilion : GamePalette.UiSage),
+                    new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(-12, 34),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+            }
+        }
+
+        private void TakeFromStorageToast(string msg) => EconomyDomain.Instance?.RaiseToast(msg, GamePalette.UiBrass);
+
+        private void GrabRawFromStorage(IngredientId id)
+        {
+            if (PlayerInteractor.Instance == null || EconomyDomain.Instance == null) return;
+            if (PlayerInteractor.Instance.FindFreeHand() == -1)
+            {
+                EconomyDomain.Instance.RaiseToast("Free a hand [Q] first!", GamePalette.UiVermilion);
+                return;
+            }
+            if (!EconomyDomain.Instance.ConsumeIngredient(id, 1)) return;
+            PlayerInteractor.Instance.Grab(MortarPestle.SpawnSpiceHandItem(id, false));
+            ToggleStorageInventory();
+        }
+
+        private void GrabCupFromStorage(CupType type)
+        {
+            if (PlayerInteractor.Instance == null || EconomyDomain.Instance == null) return;
+            if (EconomyDomain.Instance.GetCupStock(type) <= 0) return;
+            var cup = CupStackDispenser.SpawnSingleCup(type);
+            if (!PlayerInteractor.Instance.CanGrabItem(cup)) { Destroy(cup.gameObject); EconomyDomain.Instance.RaiseToast("Hands full!", GamePalette.UiVermilion); return; }
+            EconomyDomain.Instance.AddCups(type, -1);
+            PlayerInteractor.Instance.Grab(cup);
+            ToggleStorageInventory();
+        }
+
+        private void UpdateAimedCustomerUI(CustomerAgent cust)
+        {
+            if (CustomerFocusPanel == null) return;
+            bool show = cust != null && cust.Order != null && cust.State == CustomerState.WaitingOrder;
+            CustomerFocusPanel.SetActive(show);
+            if (!show) return;
+
+            if (CustomerFocusNameText != null) CustomerFocusNameText.text = cust.Order.CustomerName;
+            if (CustomerFocusQuoteText != null) CustomerFocusQuoteText.text = $"\"{cust.Order.RequestLine}\"";
+            if (CustomerFocusSpecsText != null) CustomerFocusSpecsText.text = cust.Order.GetCompactTags();
+            if (CustomerFocusPriceText != null) CustomerFocusPriceText.text = $"₹{cust.Order.BasePriceINR}";
+        }
+
+        private void UpdateHandsHud()
+        {
+            if (HeldItemText == null || PlayerInteractor.Instance == null) return;
+            var pi = PlayerInteractor.Instance;
+            string rName = pi.GetHand(0) != null ? pi.GetHand(0).PromptTitle : "Empty";
+            string lName = pi.GetHand(1) != null ? pi.GetHand(1).PromptTitle : "Empty";
+            string rTag = pi.ActiveHand == 0 ? $"<color=#FFB830>[R] {rName}</color>" : $"R: {rName}";
+            string lTag = pi.ActiveHand == 1 ? $"<color=#FFB830>[L] {lName}</color>" : $"L: {lName}";
+            HeldItemText.text = $"{rTag}   |   {lTag}";
         }
 
         public void RefreshHud()
@@ -569,8 +753,7 @@ namespace ChaiThela.UI
 
         private void UpdateHeld(GrabbableItem item)
         {
-            if (HeldItemText == null) return;
-            HeldItemText.text = item == null ? "Hands Free" : item.PromptTitle;
+            UpdateHandsHud();
         }
 
         private void ShowToast(string message, Color accent)
