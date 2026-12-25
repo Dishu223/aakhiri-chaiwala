@@ -48,8 +48,11 @@ namespace ChaiThela.Advanced
             get
             {
                 if (IsOccupied && _hasPlacedCase)
-                    return $"[E] Inspect  ·  [RMB] Swap Next ({DisplayCaseCatalog.GetShortName(_placedKind)})";
+                    return $"[E] Inspect  ·  [RMB] Swap Unlocked";
                 DisplayCaseKind next = GetSuggestedNextKind();
+                bool unlocked = EconomyDomain.Instance == null || EconomyDomain.Instance.IsFoodCaseUnlocked((int)next);
+                if (!unlocked)
+                    return $"Order {DisplayCaseCatalog.GetShortName(next)} Case in Phone Shop [Tab]";
                 int price = DisplayCaseCatalog.GetPriceINR(next);
                 return $"[E] Place {DisplayCaseCatalog.GetShortName(next)} Case (₹{price})";
             }
@@ -147,6 +150,11 @@ namespace ChaiThela.Advanced
             if (!IsOccupied)
             {
                 DisplayCaseKind kind = GetSuggestedNextKind();
+                if (EconomyDomain.Instance != null && !EconomyDomain.Instance.IsFoodCaseUnlocked((int)kind))
+                {
+                    EconomyDomain.Instance.RaiseToast($"Unlock {DisplayCaseCatalog.GetShortName(kind)} Case via Phone Shop [Tab]!", GamePalette.UiVermilion);
+                    return;
+                }
                 if (Owner != null)
                 {
                     Owner.PlaceCaseInSlot(this, kind, chargeCash: true);
@@ -169,12 +177,24 @@ namespace ChaiThela.Advanced
         public void OnSecondaryInteract(PlayerInteractor interactor)
         {
             if (!IsOccupied || !_hasPlacedCase) return;
-            DisplayCaseKind next = (DisplayCaseKind)(((int)_placedKind + 1) % 4);
-            SnapCase(next);
-            if (Application.isPlaying) ProceduralAudioBank.Instance?.PlayClick();
-            EconomyDomain.Instance?.RaiseToast(
-                $"Swapped {SlotLabel} → {DisplayCaseCatalog.GetShortName(next)} Case",
-                GamePalette.UiBrass);
+            // Only cycle through UNLOCKED display cases (never grant locked cases for free!)
+            int start = (int)_placedKind;
+            for (int step = 1; step <= 4; step++)
+            {
+                int cand = (start + step) % 4;
+                if (cand == start) break;
+                if (EconomyDomain.Instance == null || EconomyDomain.Instance.IsFoodCaseUnlocked(cand))
+                {
+                    DisplayCaseKind next = (DisplayCaseKind)cand;
+                    SnapCase(next);
+                    if (Application.isPlaying) ProceduralAudioBank.Instance?.PlayClick();
+                    EconomyDomain.Instance?.RaiseToast(
+                        $"Swapped {SlotLabel} → {DisplayCaseCatalog.GetShortName(next)} Case",
+                        GamePalette.UiBrass);
+                    return;
+                }
+            }
+            EconomyDomain.Instance?.RaiseToast("Unlock more cases in Phone Shop [Tab]!", GamePalette.UiParchmentDark);
         }
 
         private DisplayCaseKind GetSuggestedNextKind()

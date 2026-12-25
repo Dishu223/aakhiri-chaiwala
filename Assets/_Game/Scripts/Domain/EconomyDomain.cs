@@ -41,6 +41,7 @@ namespace ChaiThela.Domain
         // SEPARATE Underside Compartment Reserve Inventory!
         private readonly Dictionary<IngredientId, int> _reserveStock = new Dictionary<IngredientId, int>();
         private readonly Dictionary<CupType, int> _reserveCupStock = new Dictionary<CupType, int>();
+        private readonly HashSet<int> _unlockedFoodCases = new HashSet<int>();
         private readonly List<IngredientCatalogEntry> _catalog = new List<IngredientCatalogEntry>();
 
         public IReadOnlyList<IngredientCatalogEntry> Catalog => _catalog;
@@ -97,6 +98,20 @@ namespace ChaiThela.Domain
             _reserveCupStock[CupType.Paper] = 24;
             _reserveCupStock[CupType.CuttingGlass] = 12;
             _reserveCupStock[CupType.Kulhad] = 18;
+
+            // Starter unlocked food display cases: Samosa (0) & Poha (1)
+            // BreadPakoda (2) & Jalebi (3) unlock via Phone Shop App!
+            _unlockedFoodCases.Clear();
+            _unlockedFoodCases.Add(0);
+            _unlockedFoodCases.Add(1);
+        }
+
+        public bool IsFoodCaseUnlocked(int kindIndex) => _unlockedFoodCases.Contains(kindIndex);
+
+        public void UnlockFoodCase(int kindIndex)
+        {
+            if (_unlockedFoodCases.Add(kindIndex))
+                OnEconomyChanged?.Invoke();
         }
 
         public int GetStock(IngredientId id)

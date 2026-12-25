@@ -411,7 +411,11 @@ namespace ChaiThela.UI
         {
             _activePhoneTab = Mathf.Clamp(tabIdx, 0, 2);
             if (TabGhadi != null) TabGhadi.SetActive(_activePhoneTab == 0);
-            if (TabKirana != null) TabKirana.SetActive(_activePhoneTab == 1);
+            if (TabKirana != null)
+            {
+                TabKirana.SetActive(_activePhoneTab == 1);
+                if (_activePhoneTab == 1) EnsureCartShopUI();
+            }
             if (TabHisab != null) TabHisab.SetActive(_activePhoneTab == 2);
 
             Color[] activeColors = { GamePalette.UiEspresso, GamePalette.UiVermilion, GamePalette.UiSage };
@@ -928,7 +932,7 @@ namespace ChaiThela.UI
             for (int i = 0; i < slots.Length; i++)
             {
                 var s = slots[i];
-                bool isOrder = i >= 9;
+                bool isOrder = i >= 10;
                 Color bg = isOrder ? GamePalette.UiEspressoSoft : GamePalette.UiParchment;
                 Color tc = isOrder ? GamePalette.Marigold : GamePalette.UiEspresso;
                 var slotRt = UIThemeFactory.CreatePanel($"Slot_{i}", StorageGridRoot, bg,
@@ -1050,7 +1054,7 @@ namespace ChaiThela.UI
             IngredientId[] order =
             {
                 IngredientId.Milk, IngredientId.ChaiPatti, IngredientId.Sugar,
-                IngredientId.Adrak, IngredientId.Elaichi, IngredientId.KaliMirch
+                IngredientId.Gud, IngredientId.Adrak, IngredientId.Elaichi, IngredientId.KaliMirch
             };
 
             if (KiranaIngredientStockTexts != null)
@@ -1067,6 +1071,202 @@ namespace ChaiThela.UI
                 KiranaKulhadStockText.text = $"×{eco.GetCupStock(CupType.Kulhad)}";
             if (KiranaPaperStockText != null)
                 KiranaPaperStockText.text = $"×{eco.GetCupStock(CupType.Paper)}";
+            if (_cartShopBuilt) RefreshCartShopUI();
+        }
+
+        // === PHONE SHOP APP: ADD-TO-CART + UNLOCKABLE FOOD CASES + MULTI-BOX CHECKOUT ===
+        private struct CartEntry
+        {
+            public DeliveryBoxOrder Order;
+            public int PriceINR;
+        }
+        private readonly List<CartEntry> _cart = new List<CartEntry>();
+        private bool _cartShopBuilt;
+        private int _shopCategory; // 0=Groceries, 1=Cups, 2=Food Cases
+        private Transform _shopListRoot;
+        private Text _cartSummaryText;
+        private Image[] _shopCatBgs;
+
+        private void EnsureCartShopUI()
+        {
+            if (TabKirana == null) return;
+            if (!_cartShopBuilt)
+            {
+                _cartShopBuilt = true;
+                // Hide legacy instant-buy buttons cleanly
+                for (int i = TabKirana.transform.childCount - 1; i >= 0; i--)
+                    TabKirana.transform.GetChild(i).gameObject.SetActive(false);
+
+                UIThemeFactory.CreateFixedText("ShopHdr", TabKirana.transform, "KIRANAKART  ·  ADD TO CART", 10, GamePalette.UiMutedText,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -4), new Vector2(-12, 16),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+
+                // Category tabs: Groceries | Cups | Cases
+                string[] cats = { "Groceries", "Cups", "Cases" };
+                _shopCatBgs = new Image[3];
+                for (int c = 0; c < 3; c++)
+                {
+                    int ci = c;
+                    var cb = UIThemeFactory.CreateStyledButton($"ShopCat_{c}", TabKirana.transform, cats[c],
+                        GamePalette.UiParchmentDark, GamePalette.UiEspresso,
+                        new Vector2(-88 + c * 88, 134), new Vector2(82, 26), 11);
+                    _shopCatBgs[c] = cb.GetComponent<Image>();
+                    cb.onClick.AddListener(() => { _shopCategory = ci; RefreshCartShopUI(); });
+                }
+
+                // Item list container
+                var listGo = new GameObject("ShopList", typeof(RectTransform), typeof(VerticalLayoutGroup));
+                listGo.transform.SetParent(TabKirana.transform, false);
+                var lrt = listGo.GetComponent<RectTransform>();
+                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
+                lrt.anchoredPosition = new Vector2(0, -6);
+                lrt.sizeDelta = new Vector2(266, 232);
+                var vlg = listGo.GetComponent<VerticalLayoutGroup>();
+                vlg.spacing = 4f;
+                vlg.childControlWidth = true;
+                vlg.childControlHeight = false;
+                vlg.childForceExpandWidth = true;
+                vlg.childForceExpandHeight = false;
+                _shopListRoot = listGo.transform;
+
+                // Persistent Cart Checkout Bar at bottom of phone tab
+                var bar = UIThemeFactory.CreatePanel("CartBar", TabKirana.transform, GamePalette.UiEspresso,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0, 6), new Vector2(266, 56), false, 10);
+                UIThemeFactory.AddBrassBorder(bar, GamePalette.UiBrass, 1.4f, 10);
+
+                _cartSummaryText = UIThemeFactory.CreateFixedText("CartSum", bar, "Cart: 0 items · ₹0", 11, GamePalette.UiParchment,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -5), new Vector2(-16, 18),
+                    TextAnchor.MiddleLeft, FontStyle.Bold);
+
+                var clrBtn = UIThemeFactory.CreateStyledButton("ClearCart", bar, "Clear",
+                    GamePalette.UiEspressoSoft, GamePalette.UiParchmentDark, new Vector2(-78, -11), new Vector2(84, 24), 11);
+                clrBtn.onClick.AddListener(() => { _cart.Clear(); RefreshCartShopUI(); });
+
+                var ordBtn = UIThemeFactory.CreateStyledButton("OrderCart", bar, "ORDER NOW",
+                    GamePalette.UiSage, GamePalette.UiParchment, new Vector2(46, -11), new Vector2(146, 26), 11);
+                ordBtn.onClick.AddListener(CheckoutCart);
+            }
+            RefreshCartShopUI();
+        }
+
+        private void RefreshCartShopUI()
+        {
+            if (!_cartShopBuilt || _shopListRoot == null) return;
+
+            for (int c = 0; c < 3; c++)
+            {
+                if (_shopCatBgs != null && _shopCatBgs[c] != null)
+                    _shopCatBgs[c].color = (c == _shopCategory) ? GamePalette.UiBrass : GamePalette.UiParchmentDark;
+            }
+
+            for (int i = _shopListRoot.childCount - 1; i >= 0; i--)
+                Destroy(_shopListRoot.GetChild(i).gameObject);
+
+            var eco = EconomyDomain.Instance;
+            if (eco == null) return;
+
+            if (_shopCategory == 0)
+            {
+                IngredientId[] ids = { IngredientId.Milk, IngredientId.ChaiPatti, IngredientId.Sugar, IngredientId.Gud, IngredientId.Adrak, IngredientId.Elaichi, IngredientId.KaliMirch };
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    var entry = eco.GetCatalogEntry(ids[i]);
+                    if (entry == null) continue;
+                    int stock = eco.GetStock(ids[i]);
+                    var ord = new DeliveryBoxOrder { Kind = DeliveryBoxKind.Ingredient, Ingredient = ids[i], Quantity = entry.UnitsPerPack, Label = entry.ShortName };
+                    AddShopRow(entry.ShortName + $" (×{entry.UnitsPerPack})", $"Have {stock}", entry.PackCostINR, false, ord);
+                }
+            }
+            else if (_shopCategory == 1)
+            {
+                (CupType ct, string lbl, int qty, int price)[] cups =
+                {
+                    (CupType.Kulhad, "Kulhad Cups ×12", 12, 100),
+                    (CupType.CuttingGlass, "Cutting Glass ×12", 12, 140),
+                    (CupType.Paper, "Paper Cups ×20", 20, 40)
+                };
+                for (int i = 0; i < cups.Length; i++)
+                {
+                    var c = cups[i];
+                    var ord = new DeliveryBoxOrder { Kind = DeliveryBoxKind.Cup, Cup = c.ct, Quantity = c.qty, Label = c.ct.ToString() };
+                    AddShopRow(c.lbl, $"Have {eco.GetCupStock(c.ct)}", c.price, false, ord);
+                }
+            }
+            else
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    var kind = (ChaiThela.Advanced.DisplayCaseKind)k;
+                    bool unlocked = eco.IsFoodCaseUnlocked(k);
+                    int price = ChaiThela.Advanced.DisplayCaseCatalog.GetPriceINR(kind);
+                    string shortN = ChaiThela.Advanced.DisplayCaseCatalog.GetShortName(kind);
+                    var ord = new DeliveryBoxOrder { Kind = DeliveryBoxKind.FoodCase, FoodCaseKindIndex = k, Quantity = 1, Label = $"{shortN} Case" };
+                    AddShopRow($"{shortN} Case", unlocked ? "UNLOCKED" : "LOCKED", price, unlocked, ord);
+                }
+            }
+
+            int total = 0;
+            for (int i = 0; i < _cart.Count; i++) total += _cart[i].PriceINR;
+            if (_cartSummaryText != null)
+                _cartSummaryText.text = $"Cart: {_cart.Count} box{(_cart.Count == 1 ? "" : "es")} · ₹{total:N0}";
+        }
+
+        private void AddShopRow(string title, string sub, int price, bool alreadyOwned, DeliveryBoxOrder ord)
+        {
+            var row = UIThemeFactory.CreatePanel($"Row_{title}", _shopListRoot, GamePalette.UiParchment,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(262, 29), false, 6);
+            var le = row.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 29f;
+            UIThemeFactory.AddBrassBorder(row, GamePalette.UiBrass, 1.0f, 6);
+
+            UIThemeFactory.CreateFixedText("T", row, title, 10, GamePalette.UiEspresso,
+                new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(8, 0), new Vector2(126, -2),
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIThemeFactory.CreateFixedText("S", row, sub, 9, alreadyOwned ? GamePalette.UiSage : GamePalette.UiMutedText,
+                new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(130, 0), new Vector2(54, -2),
+                TextAnchor.MiddleCenter, FontStyle.Bold);
+
+            string btnLbl = alreadyOwned ? "Owned" : $"+ ₹{price}";
+            Color btnCol = alreadyOwned ? GamePalette.UiEspressoSoft : GamePalette.UiVermilion;
+            var addBtn = UIThemeFactory.CreateStyledButton("Add", row, btnLbl, btnCol, GamePalette.UiParchment,
+                new Vector2(96, 0), new Vector2(64, 22), 10);
+            if (!alreadyOwned)
+            {
+                addBtn.onClick.AddListener(() =>
+                {
+                    _cart.Add(new CartEntry { Order = ord, PriceINR = price });
+                    Audio.ProceduralAudioBank.Instance?.PlayPop();
+                    RefreshCartShopUI();
+                });
+            }
+            else
+            {
+                addBtn.interactable = false;
+            }
+        }
+
+        private void CheckoutCart()
+        {
+            if (_cart.Count == 0)
+            {
+                EconomyDomain.Instance?.RaiseToast("Cart is empty! Add items first.", GamePalette.UiParchmentDark);
+                return;
+            }
+            int total = 0;
+            for (int i = 0; i < _cart.Count; i++) total += _cart[i].PriceINR;
+            if (EconomyDomain.Instance == null || !EconomyDomain.Instance.TrySpend(total, $"KiranaKart ({_cart.Count} boxes)"))
+                return;
+
+            var batch = new List<DeliveryBoxOrder>(_cart.Count);
+            for (int i = 0; i < _cart.Count; i++) batch.Add(_cart[i].Order);
+            _cart.Clear();
+
+            DeliveryRider.Instance?.EnqueueBatch(batch);
+            Audio.ProceduralAudioBank.Instance?.PlayBell();
+            RefreshCartShopUI();
+            RefreshHud();
         }
 
         public void RefreshCosmeticsUI()
