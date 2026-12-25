@@ -106,8 +106,12 @@ namespace ChaiThela.Advanced
             get
             {
                 if (Owner == null) return "[E] Toggle Burner";
+                var held = PlayerInteractor.Instance?.ActiveHeld;
+                if (held != null && held.Kind == ChaiThela.Domain.ToolKind.Patila)
+                    return $"[E] Place Patila on Burner {BurnerIndex + 1}";
                 var slot = Owner.GetBurner(BurnerIndex);
-                return (slot != null && slot.IsOn) ? "[E] Turn OFF" : "[E] Ignite Burner";
+                string toggle = (slot != null && slot.IsOn) ? "[E] Turn OFF" : "[E] Ignite Burner";
+                return $"{toggle}  ·  [RMB] Swap Cookware";
             }
         }
 
@@ -115,7 +119,28 @@ namespace ChaiThela.Advanced
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            Owner?.ToggleBurner(BurnerIndex);
+            if (Owner == null) return;
+            var held = interactor != null ? interactor.ActiveHeld : null;
+            if (held != null && held.Kind == ChaiThela.Domain.ToolKind.Patila)
+            {
+                var anchor = Owner.GetCookwareAnchor(BurnerIndex);
+                if (anchor != null)
+                {
+                    Owner.ClearCookware(BurnerIndex);
+                    var placed = interactor.DetachActiveForPlacement();
+                    if (placed != null)
+                    {
+                        placed.PlaceAt(anchor.position, anchor.rotation, anchor, true);
+                        var patila = placed.GetComponent<ChaiPatila>();
+                        var slot = Owner.GetBurner(BurnerIndex);
+                        if (patila != null && slot != null) patila.SetHeat(slot.IsOn);
+                        ProceduralAudioBank.Instance?.PlayClink();
+                        ChaiThela.Domain.EconomyDomain.Instance?.RaiseToast($"Placed {placed.DisplayName} on Burner {BurnerIndex + 1}", GamePalette.UiSage);
+                    }
+                    return;
+                }
+            }
+            Owner.ToggleBurner(BurnerIndex);
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor)
@@ -373,10 +398,22 @@ namespace ChaiThela.Advanced
             flameLight.shadows = LightShadows.None;
             flameLight.enabled = false;
 
-            // Cookware anchor seated squarely on grate prongs
+            // Cookware anchor seated squarely on grate prongs (doubles as a SnapAnchor for real Patila!)
             var anchor = new GameObject("CookwareAnchor").transform;
             anchor.SetParent(slotRoot.transform, false);
             anchor.localPosition = new Vector3(0f, 0.030f, 0f);
+            var snap = anchor.gameObject.AddComponent<SnapAnchor>();
+            snap.AcceptedKind = ChaiThela.Domain.ToolKind.Patila;
+            snap.Label = $"Burner {index + 1} Grate";
+            snap.SnapRadius = 0.35f;
+
+            // Generous grate surface collider so aiming directly at any burner slot works for placing/swapping cookware!
+            var grateCol = slotRoot.AddComponent<BoxCollider>();
+            grateCol.size = new Vector3(0.22f, 0.04f, 0.22f);
+            grateCol.center = new Vector3(0f, 0.02f, 0f);
+            var grateInteract = slotRoot.AddComponent<BurnerSlotInteractable>();
+            grateInteract.Owner = owner;
+            grateInteract.BurnerIndex = index;
 
             // Rotating rotary knob on front slanted apron (tilted -16 deg to match apron normal!)
             var knobMount = new GameObject($"KnobMount_{index + 1}");
@@ -495,6 +532,11 @@ namespace ChaiThela.Advanced
                 if (on) slot.SteamFx.Play();
                 else slot.SteamFx.Stop();
             }
+            if (slot.CookwareAnchor != null)
+            {
+                var realPatila = slot.CookwareAnchor.GetComponentInChildren<ChaiPatila>();
+                if (realPatila != null) realPatila.SetHeat(on);
+            }
 
             if (Application.isPlaying)
                 ProceduralAudioBank.Instance?.PlayClick();
@@ -548,6 +590,10 @@ namespace ChaiThela.Advanced
             if (!slot.PlacedType.HasValue)
             {
                 PlaceCookware(burnerIndex, CookwareType.Patila);
+            }
+            else if (slot.PlacedType.Value == CookwareType.TawaPan)
+            {
+                ClearCookware(burnerIndex);
             }
             else
             {
