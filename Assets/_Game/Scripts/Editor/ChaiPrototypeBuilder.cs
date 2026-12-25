@@ -86,8 +86,8 @@ namespace ChaiThela.EditorTools
             Vector3 stallPos = new Vector3(-9.8f, 0.16f, 10.2f);
             var thela = BuildThela(stallPos, 180f); // faces south toward the busy road crossroads!
 
-            // Build the brand-new ULTRA-DETAILED Flagship Multi-Shelf Advanced Thela nearby on the Northeast corner!
-            ChaiThela.Advanced.AdvancedThelaBuilder.BuildAdvancedThela(new Vector3(11.2f, 0.16f, 11.2f), 180f);
+            // Build the brand-new ULTRA-DETAILED Flagship Multi-Shelf Advanced Thela straight across the crossroads!
+            ChaiThela.Advanced.AdvancedThelaBuilder.BuildAdvancedThela(new Vector3(-9.8f, 0.16f, -9.8f), 0f);
 
             // Build Cleaning System & FX
             var cleaning = sys.AddComponent<CleaningSystem>();
