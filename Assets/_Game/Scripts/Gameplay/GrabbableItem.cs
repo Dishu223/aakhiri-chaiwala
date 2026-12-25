@@ -111,6 +111,11 @@ namespace ChaiThela.Gameplay
 
         public virtual void OnGrabbed(Transform holdPoint, int handIndex)
         {
+            // If someone is sitting on this stool/chair, knock them off dramatically!
+            var seat = GetComponent<SeatSpot>();
+            if (seat != null && seat.Occupant != null)
+                seat.ForceEvictOccupant(holdPoint != null ? holdPoint.position : transform.position);
+
             IsHeld = true;
             HeldHandIndex = handIndex;
             _originalParent = transform.parent;

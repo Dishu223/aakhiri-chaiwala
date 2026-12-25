@@ -4,8 +4,9 @@ using UnityEngine;
 namespace ChaiThela.Gameplay
 {
     /// <summary>
-    /// Marks a Plastic Stool, Folding Chair, or Bench as a seat that waiting customers
-    /// can claim, walk to, and sit on while enjoying or waiting for their chai!
+    /// Marks a Plastic Stool, Folding Chair, or Bench as a valid customer seat.
+    /// Strict ground & upright placement checks guarantee customers NEVER sit in midair
+    /// or on a tipped/held stool — and knocking a seat out from under someone makes them fall & flee!
     /// </summary>
     public class SeatSpot : MonoBehaviour
     {
@@ -13,7 +14,7 @@ namespace ChaiThela.Gameplay
 
         public float SeatHeight = 0.42f;
         public CustomerAgent Occupant { get; private set; }
-        public bool IsAvailable => Occupant == null;
+        public bool IsAvailable => Occupant == null && IsValidlyPlaced();
 
         private void OnEnable()
         {
@@ -22,12 +23,25 @@ namespace ChaiThela.Gameplay
 
         private void OnDisable()
         {
+            if (Occupant != null) Occupant.KnockOffSeat(transform.position);
             AllSeats.Remove(this);
             Occupant = null;
         }
 
+        public bool IsValidlyPlaced()
+        {
+            var g = GetComponent<GrabbableItem>();
+            if (g != null && g.IsHeld) return false;
+            // Must be upright (not tipped sideways or upside down!)
+            if (Vector3.Dot(transform.up, Vector3.up) < 0.85f) return false;
+            // Must be resting cleanly near sidewalk/road level (never floating in midair or atop thela!)
+            if (transform.position.y > 0.38f || transform.position.y < -0.15f) return false;
+            return true;
+        }
+
         public bool TryClaim(CustomerAgent cust)
         {
+            if (!IsValidlyPlaced()) return false;
             if (Occupant != null && Occupant != cust) return false;
             Occupant = cust;
             return true;
@@ -36,6 +50,14 @@ namespace ChaiThela.Gameplay
         public void Release(CustomerAgent cust)
         {
             if (Occupant == cust) Occupant = null;
+        }
+
+        public void ForceEvictOccupant(Vector3 fromPos)
+        {
+            if (Occupant == null) return;
+            var victim = Occupant;
+            Occupant = null;
+            victim.KnockOffSeat(fromPos);
         }
 
         public Vector3 GetSitWorldPos() => transform.position + Vector3.up * SeatHeight;
@@ -48,8 +70,6 @@ namespace ChaiThela.Gameplay
             {
                 var s = AllSeats[i];
                 if (s == null || !s.IsAvailable) continue;
-                var g = s.GetComponent<GrabbableItem>();
-                if (g != null && g.IsHeld) continue; // don't sit on a stool while player is carrying it!
                 float d = Vector3.Distance(s.transform.position, nearPos);
                 if (d < bestD)
                 {

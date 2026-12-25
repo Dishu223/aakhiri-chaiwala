@@ -30,6 +30,8 @@ namespace ChaiThela.Gameplay
         private Transform _visualRoot;
         private SeatSpot _claimedSeat;
         private bool _isSeated;
+        private float _fallTimer;
+        private bool _fallingToFlee;
 
         public string PromptTitle
         {
@@ -137,6 +139,26 @@ namespace ChaiThela.Gameplay
             OnOrderClosed?.Invoke(this);
         }
 
+        public void KnockOffSeat(Vector3 fromPos)
+        {
+            _claimedSeat = null;
+            _isSeated = false;
+            if (Order != null) Order.IsSeated = false;
+            ApplyLegPose(false);
+            State = CustomerState.Leaving;
+            OnOrderClosed?.Invoke(this);
+
+            _fallingToFlee = true;
+            _fallTimer = 0.55f;
+            Audio.ProceduralAudioBank.Instance?.PlaySlapHit();
+            UI.GameJuiceFX.Instance?.Shake(0.045f, 0.14f);
+            UI.GameJuiceFX.Instance?.SpawnFloatingText("THUD!", GamePalette.UiVermilion, null, 26);
+            EconomyDomain.Instance?.RaiseToast($"{Order?.CustomerName ?? "Customer"}: \"Arey! Meri kursi kheench li!\"", GamePalette.UiVermilion);
+
+            var hit = GetComponent<NpcHitReaction>();
+            if (hit != null) hit.TakeHit(fromPos);
+        }
+
         private void ReleaseSeat()
         {
             if (_claimedSeat != null)
@@ -215,6 +237,46 @@ namespace ChaiThela.Gameplay
 
         private void Update()
         {
+            // Brief comical fall tumble before sprinting away!
+            if (_fallingToFlee && _visualRoot != null)
+            {
+                _fallTimer -= Time.deltaTime;
+                float tilt = Mathf.Lerp(0f, 82f, Mathf.Clamp01(1f - _fallTimer / 0.55f));
+                _visualRoot.localEulerAngles = new Vector3(-tilt, 0f, 12f);
+                _visualRoot.localPosition = new Vector3(0f, -0.32f * Mathf.Clamp01(1f - _fallTimer / 0.55f), 0f);
+                if (_fallTimer <= 0f)
+                {
+                    _fallingToFlee = false;
+                    _visualRoot.localEulerAngles = Vector3.zero;
+                    _visualRoot.localPosition = Vector3.zero;
+                }
+                return;
+            }
+
+            // Validate seat live so nobody EVER stays sitting in midair or on a tipped stool!
+            if (_claimedSeat != null && !_claimedSeat.IsValidlyPlaced())
+            {
+                KnockOffSeat(_claimedSeat.transform.position);
+                return;
+            }
+
+            // Also re-scan for a newly placed valid seat if standing while waiting!
+            if (!_isSeated && _claimedSeat == null && State == CustomerState.WaitingOrder && ThelaController.Instance != null)
+            {
+                var openSeat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 5.2f);
+                if (openSeat != null && openSeat.TryClaim(this))
+                {
+                    _claimedSeat = openSeat;
+                    _waitSpot = openSeat.transform.position;
+                    if (_agent != null && _agent.isOnNavMesh)
+                    {
+                        _agent.isStopped = false;
+                        _agent.SetDestination(_waitSpot);
+                    }
+                    State = CustomerState.Approaching;
+                }
+            }
+
             if (State == CustomerState.WaitingOrder && Order != null)
             {
                 if (EconomyDomain.Instance == null || !EconomyDomain.Instance.FreezeCustomerPatience)
