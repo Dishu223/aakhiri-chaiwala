@@ -230,11 +230,15 @@ namespace ChaiThela.UI
                     ToggleStorageInventory();
                 else if (kb.hKey.wasPressedThisFrame)
                     ToggleControls();
+                else if (kb.f1Key.wasPressedThisFrame)
+                    ToggleTestPanel();
                 else if (kb.escapeKey.wasPressedThisFrame)
                 {
                     if (_phoneOpen) TogglePhone();
                     else if (_cosmeticsOpen) ToggleCosmetics();
                     else if (_storageOpen) ToggleStorageInventory();
+                    else if (_reserveOpen) CloseReserveInventory();
+                    else if (_testOpen) ToggleTestPanel();
                     else if (_controlsOpen) ToggleControls();
                 }
             }
@@ -385,8 +389,12 @@ namespace ChaiThela.UI
                 if (PhonePanel != null) PhonePanel.SetActive(false);
                 _phoneAnim = 0f;
                 if (CosmeticsPanel != null) CosmeticsPanel.SetActive(true);
+                Ensure3DPreviewAttached();
                 RefreshCosmeticsUI();
             }
+            if (_previewCard != null) _previewCard.SetActive(_cosmeticsOpen);
+            if (Thela3DPreviewStudio.Instance != null)
+                Thela3DPreviewStudio.Instance.SetActive(_cosmeticsOpen);
             RefreshCursor();
         }
 
@@ -424,11 +432,291 @@ namespace ChaiThela.UI
             RefreshHisab();
         }
 
+        private bool _reserveOpen;
+        private bool _testOpen;
+        private GameObject _reservePanel;
+        private Transform _reserveGrid;
+        private GameObject _confirmPanel;
+        private GameObject _testPanel;
+        private GameObject _previewCard;
+        private ChaiPatila _pendingEmptyPatila;
+        private CupItem _pickerWorldStack;
+
         private void RefreshCursor()
         {
-            bool free = _phoneOpen || _cosmeticsOpen || _storageOpen || (_stackPickerPanel != null && _stackPickerPanel.activeSelf);
+            bool free = _phoneOpen || _cosmeticsOpen || _storageOpen || _reserveOpen || _testOpen
+                || (_stackPickerPanel != null && _stackPickerPanel.activeSelf)
+                || (_confirmPanel != null && _confirmPanel.activeSelf);
             if (PlayerController.Instance != null)
                 PlayerController.Instance.SetCursorFree(free);
+        }
+
+        private void Ensure3DPreviewAttached()
+        {
+            if (_previewCard != null) { _previewCard.SetActive(true); return; }
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) return;
+            var card = UIThemeFactory.CreatePanel("Thela3DStudioCard", canvas.transform,
+                new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.96f),
+                new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                new Vector2(364, 100), new Vector2(348, 258), true, 14);
+            UIThemeFactory.AddBrassBorder(card, GamePalette.UiBrass, 2.2f, 14);
+            UIThemeFactory.CreateFixedText("Hdr", card, "3D THELA STUDIO PREVIEW", 12, GamePalette.Marigold,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(-24, 20),
+                TextAnchor.MiddleCenter, FontStyle.Bold);
+
+            var imgGo = new GameObject("LiveRender", typeof(RectTransform), typeof(RawImage));
+            imgGo.transform.SetParent(card, false);
+            var irt = imgGo.GetComponent<RectTransform>();
+            irt.anchorMin = irt.anchorMax = new Vector2(0.5f, 0.5f);
+            irt.anchoredPosition = new Vector2(0, 2);
+            irt.sizeDelta = new Vector2(320, 186);
+            var raw = imgGo.GetComponent<RawImage>();
+
+            var studio = Thela3DPreviewStudio.Instance;
+            if (studio == null)
+                studio = new GameObject("Thela3DPreviewStudio").AddComponent<Thela3DPreviewStudio>();
+            studio.EnsureInitialized(raw);
+
+            var rotL = UIThemeFactory.CreateStyledButton("RotL", card, "< Rotate", GamePalette.UiEspressoSoft, GamePalette.UiParchment, new Vector2(-92, -108), new Vector2(96, 26), 11);
+            var spin = UIThemeFactory.CreateStyledButton("Spin", card, "Auto", GamePalette.Marigold, GamePalette.UiEspresso, new Vector2(0, -108), new Vector2(72, 26), 11);
+            var rotR = UIThemeFactory.CreateStyledButton("RotR", card, "Rotate >", GamePalette.UiEspressoSoft, GamePalette.UiParchment, new Vector2(92, -108), new Vector2(96, 26), 11);
+            rotL.onClick.AddListener(() => studio.RotateStep(-25f));
+            rotR.onClick.AddListener(() => studio.RotateStep(25f));
+            spin.onClick.AddListener(() => studio.AutoSpin = !studio.AutoSpin);
+
+            _previewCard = card.gameObject;
+        }
+
+        public void OpenWorldCupStackPicker(CupItem stack)
+        {
+            if (stack == null || stack.IsFilled || PlayerInteractor.Instance == null) return;
+            _pickerWorldStack = stack;
+            _pickerDisp = null;
+            int maxTake = Mathf.Min(stack.StackCount, 6);
+            if (_stackPickerPanel == null)
+            {
+                OpenStackPicker(null); // creates panel safely if null? fallback below
+            }
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) return;
+            if (_stackPickerPanel == null)
+            {
+                var p = UIThemeFactory.CreatePanel("StackPickerPanel", canvas.transform,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.96f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(390, 148), true, 14);
+                UIThemeFactory.AddBrassBorder(p, GamePalette.UiBrass, 2.2f, 14);
+                UIThemeFactory.CreateFixedText("Title", p, "PICK HOW MANY CUPS?", 15, GamePalette.Marigold,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-30, 26),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                _stackPickerPanel = p.gameObject;
+            }
+            for (int i = _stackPickerPanel.transform.childCount - 1; i >= 0; i--)
+                if (_stackPickerPanel.transform.GetChild(i).name.StartsWith("AmtBtn_")) Destroy(_stackPickerPanel.transform.GetChild(i).gameObject);
+
+            float step = 54f;
+            float startX = -((maxTake - 1) * step) * 0.5f;
+            for (int n = 1; n <= maxTake; n++)
+            {
+                int amt = n;
+                var btn = UIThemeFactory.CreateStyledButton($"AmtBtn_{n}", _stackPickerPanel.transform, $"{n}",
+                    GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(startX + (n - 1) * step, -14), new Vector2(44, 44), 18);
+                btn.onClick.AddListener(() =>
+                {
+                    if (_pickerWorldStack != null && PlayerInteractor.Instance != null)
+                    {
+                        var taken = _pickerWorldStack.PopMultipleFromStack(amt);
+                        PlayerInteractor.Instance.Grab(taken);
+                    }
+                    _stackPickerPanel.SetActive(false);
+                    RefreshCursor();
+                });
+            }
+            var cb = UIThemeFactory.CreateStyledButton("AmtBtn_Close", _stackPickerPanel.transform, "Cancel",
+                GamePalette.UiEspressoSoft, GamePalette.UiParchmentDark, new Vector2(0, -54), new Vector2(100, 26), 11);
+            cb.onClick.AddListener(() => { _stackPickerPanel.SetActive(false); RefreshCursor(); });
+            _stackPickerPanel.SetActive(true);
+            RefreshCursor();
+        }
+
+        public void RequestConfirmEmptyPatila(ChaiPatila patila)
+        {
+            _pendingEmptyPatila = patila;
+            if (_confirmPanel == null)
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                var p = UIThemeFactory.CreatePanel("ConfirmEmptyPanel", canvas.transform,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.97f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(360, 148), true, 14);
+                UIThemeFactory.AddBrassBorder(p, GamePalette.UiVermilion, 2.2f, 14);
+                UIThemeFactory.CreateFixedText("Q", p, "Empty & Rinse Patila?\nCurrent brew will be discarded.", 14, GamePalette.UiParchment,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -16), new Vector2(-30, 56),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                var yes = UIThemeFactory.CreateStyledButton("YesBtn", p, "Yes, Empty", GamePalette.UiVermilion, GamePalette.UiParchment, new Vector2(-74, -36), new Vector2(124, 34), 12);
+                var no = UIThemeFactory.CreateStyledButton("NoBtn", p, "Keep Brew", GamePalette.UiSage, GamePalette.UiParchment, new Vector2(74, -36), new Vector2(124, 34), 12);
+                yes.onClick.AddListener(() =>
+                {
+                    if (_pendingEmptyPatila != null) _pendingEmptyPatila.ResetPatila();
+                    Audio.ProceduralAudioBank.Instance?.PlayPour();
+                    EconomyDomain.Instance?.RaiseToast("Patila emptied & rinsed.", GamePalette.UiParchmentDark);
+                    _confirmPanel.SetActive(false);
+                    RefreshCursor();
+                });
+                no.onClick.AddListener(() => { _confirmPanel.SetActive(false); RefreshCursor(); });
+                _confirmPanel = p.gameObject;
+            }
+            _confirmPanel.SetActive(true);
+            RefreshCursor();
+        }
+
+        public void OpenUndersideReserveInventory()
+        {
+            _reserveOpen = true;
+            _storageOpen = false; _phoneOpen = false; _cosmeticsOpen = false;
+            if (StoragePanel != null) StoragePanel.SetActive(false);
+            if (PhonePanel != null) PhonePanel.SetActive(false);
+            if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
+
+            if (_reservePanel == null)
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                var panel = UIThemeFactory.CreatePanel("ReserveInventory_Underside", canvas.transform,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.97f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(620, 420), true, 16);
+                UIThemeFactory.AddBrassBorder(panel, GamePalette.Saffron, 2.5f, 16);
+                UIThemeFactory.CreateFixedText("Hdr", panel, "UNDERSIDE RESERVE INVENTORY", 17, GamePalette.Saffron,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-80, 28),
+                    TextAnchor.MiddleLeft, FontStyle.Bold);
+                var closeBtn = UIThemeFactory.CreateStyledButton("Close", panel, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment,
+                    new Vector2(274, 180), new Vector2(36, 32), 18);
+                closeBtn.onClick.AddListener(CloseReserveInventory);
+                UIThemeFactory.CreateFixedText("Sub", panel, "Separate from [I] Deck Stock · Click any crate to move +2 units up to Thela!", 12, GamePalette.UiParchmentDark,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -42), new Vector2(-48, 22),
+                    TextAnchor.MiddleLeft);
+
+                var gridGo = new GameObject("ReserveGrid", typeof(RectTransform), typeof(GridLayoutGroup));
+                gridGo.transform.SetParent(panel, false);
+                var grt = gridGo.GetComponent<RectTransform>();
+                grt.anchorMin = grt.anchorMax = new Vector2(0.5f, 0.5f);
+                grt.anchoredPosition = new Vector2(0, -24);
+                grt.sizeDelta = new Vector2(560, 290);
+                var grid = gridGo.GetComponent<GridLayoutGroup>();
+                grid.cellSize = new Vector2(130, 86);
+                grid.spacing = new Vector2(12, 12);
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = 4;
+
+                _reservePanel = panel.gameObject;
+                _reserveGrid = gridGo.transform;
+            }
+
+            PopulateReserveGrid();
+            _reservePanel.SetActive(true);
+            RefreshCursor();
+        }
+
+        public void CloseReserveInventory()
+        {
+            _reserveOpen = false;
+            if (_reservePanel != null) _reservePanel.SetActive(false);
+            RefreshCursor();
+        }
+
+        private void PopulateReserveGrid()
+        {
+            if (_reserveGrid == null || EconomyDomain.Instance == null) return;
+            for (int i = _reserveGrid.childCount - 1; i >= 0; i--) Destroy(_reserveGrid.GetChild(i).gameObject);
+            var eco = EconomyDomain.Instance;
+
+            (string label, string icon, int count, System.Action act)[] items =
+            {
+                ("Milk Res.", "Milk", eco.GetReserveStock(IngredientId.Milk), () => eco.TransferReserveToDeck(IngredientId.Milk, 2)),
+                ("Patti Res.", "ChaiPatti", eco.GetReserveStock(IngredientId.ChaiPatti), () => eco.TransferReserveToDeck(IngredientId.ChaiPatti, 2)),
+                ("Sugar Res.", "Sugar", eco.GetReserveStock(IngredientId.Sugar), () => eco.TransferReserveToDeck(IngredientId.Sugar, 2)),
+                ("Gud Res.", "Gud", eco.GetReserveStock(IngredientId.Gud), () => eco.TransferReserveToDeck(IngredientId.Gud, 2)),
+                ("Adrak Res.", "Adrak", eco.GetReserveStock(IngredientId.Adrak), () => eco.TransferReserveToDeck(IngredientId.Adrak, 2)),
+                ("Elaichi Res.", "Elaichi", eco.GetReserveStock(IngredientId.Elaichi), () => eco.TransferReserveToDeck(IngredientId.Elaichi, 2)),
+                ("Mirch Res.", "KaliMirch", eco.GetReserveStock(IngredientId.KaliMirch), () => eco.TransferReserveToDeck(IngredientId.KaliMirch, 2)),
+                ("Kulhads", "Kulhad", eco.GetReserveCupStock(CupType.Kulhad), () => eco.TransferReserveCupsToDeck(CupType.Kulhad, 4)),
+                ("Cutting", "CuttingGlass", eco.GetReserveCupStock(CupType.CuttingGlass), () => eco.TransferReserveCupsToDeck(CupType.CuttingGlass, 4)),
+                ("Paper Cups", "Paper", eco.GetReserveCupStock(CupType.Paper), () => eco.TransferReserveCupsToDeck(CupType.Paper, 6))
+            };
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                var s = items[i];
+                var slot = UIThemeFactory.CreatePanel($"RSlot_{i}", _reserveGrid, GamePalette.UiParchmentDark,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(130, 86), false, 10);
+                UIThemeFactory.AddBrassBorder(slot, GamePalette.Saffron, 1.5f, 10);
+                var btn = slot.gameObject.AddComponent<Button>();
+                btn.navigation = new Navigation { mode = Navigation.Mode.None };
+                var c = s.act;
+                btn.onClick.AddListener(() => { c(); Audio.ProceduralAudioBank.Instance?.PlayPop(); PopulateReserveGrid(); });
+                UIThemeFactory.CreateIcon("Ico", slot, ItemIconFactory.GetIcon(s.icon), Color.white,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-30, 6), new Vector2(40, 40));
+                UIThemeFactory.CreateFixedText("Cnt", slot, $"×{s.count}", 17, GamePalette.UiEspresso,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(28, 6), new Vector2(54, 28),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                UIThemeFactory.CreateFixedText("Nm", slot, s.label, 11, GamePalette.UiEspressoSoft,
+                    new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(-8, 18),
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+            }
+        }
+
+        public void ToggleTestPanel()
+        {
+            _testOpen = !_testOpen;
+            if (_testOpen && _testPanel == null)
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                var p = UIThemeFactory.CreatePanel("TestingSettingsPanel", canvas.transform,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.96f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(440, 390), true, 16);
+                UIThemeFactory.AddBrassBorder(p, GamePalette.Marigold, 2.2f, 16);
+                UIThemeFactory.CreateFixedText("Hdr", p, "TESTING & ADVANCED THELA  [F1]", 15, GamePalette.Marigold,
+                    new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-60, 26),
+                    TextAnchor.MiddleLeft, FontStyle.Bold);
+                var xBtn = UIThemeFactory.CreateStyledButton("Close", p, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment, new Vector2(188, 165), new Vector2(34, 30), 18);
+                xBtn.onClick.AddListener(ToggleTestPanel);
+
+                var frCust = UIThemeFactory.CreateStyledButton("FrCust", p, "Toggle: Freeze Customer Wait", GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(0, 114), new Vector2(380, 36), 13);
+                frCust.onClick.AddListener(() => { var e = EconomyDomain.Instance; if (e != null) { e.FreezeCustomerPatience = !e.FreezeCustomerPatience; e.RaiseToast($"Customer Wait Frozen: {e.FreezeCustomerPatience}", GamePalette.Marigold); } });
+                var frTime = UIThemeFactory.CreateStyledButton("FrTime", p, "Toggle: Freeze World Time", GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(0, 70), new Vector2(380, 36), 13);
+                frTime.onClick.AddListener(() => { var e = EconomyDomain.Instance; if (e != null) { e.FreezeWorldTime = !e.FreezeWorldTime; e.RaiseToast($"World Time Frozen: {e.FreezeWorldTime}", GamePalette.Marigold); } });
+                var cashBtn = UIThemeFactory.CreateStyledButton("Cash", p, "+₹5,000 Test Cash (Buy Stoves / Cases)", GamePalette.UiSage, GamePalette.UiParchment, new Vector2(0, 26), new Vector2(380, 36), 13);
+                cashBtn.onClick.AddListener(() => EconomyDomain.Instance?.AddTestCash(5000));
+
+                // Advanced Thela Stove Tier Buttons (1..5 Burners!)
+                UIThemeFactory.CreateFixedText("SLbl", p, "ADVANCED THELA: UPGRADE STOVE (BURNERS)", 11, GamePalette.UiParchmentDark,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -18), new Vector2(380, 20), TextAnchor.MiddleCenter, FontStyle.Bold);
+                for (int b = 1; b <= 5; b++)
+                {
+                    int tier = b;
+                    var sb = UIThemeFactory.CreateStyledButton($"Stv_{b}", p, $"{b}B", GamePalette.Saffron, GamePalette.UiEspresso, new Vector2(-152 + (b - 1) * 76, -52), new Vector2(66, 36), 14);
+                    sb.onClick.AddListener(() => { var adv = Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>(); adv?.UpgradeStove((ChaiThela.Advanced.BuyableStoveTier)tier); });
+                }
+
+                // Buyable Display Cases (Samosa, Poha, Bread Pakoda, Jalebi!)
+                UIThemeFactory.CreateFixedText("CLbl", p, "ADVANCED THELA: BUY SHELF DISPLAY CASE", 11, GamePalette.UiParchmentDark,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(380, 20), TextAnchor.MiddleCenter, FontStyle.Bold);
+                string[] cn = { "Samosa", "Poha", "Pakoda", "Jalebi" };
+                for (int i = 0; i < 4; i++)
+                {
+                    int ci = i;
+                    var cb = UIThemeFactory.CreateStyledButton($"Case_{i}", p, $"+{cn[i]}", GamePalette.RoyalTeal, GamePalette.UiParchment, new Vector2(-144 + i * 96, -124), new Vector2(88, 36), 12);
+                    cb.onClick.AddListener(() => { var adv = Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>(); adv?.BuyAndPlaceCase((ChaiThela.Advanced.DisplayCaseKind)ci); });
+                }
+                _testPanel = p.gameObject;
+            }
+            if (_testPanel != null) _testPanel.SetActive(_testOpen);
+            RefreshCursor();
         }
 
         public void OpenStackPicker(CupStackDispenser disp)
@@ -620,15 +908,15 @@ namespace ChaiThela.UI
                 ("Milk (1L)", "Milk", eco.GetStock(IngredientId.Milk), () => TakeFromStorageToast("Milk ready on deck Milk Jug!")),
                 ("Chai Patti", "ChaiPatti", eco.GetStock(IngredientId.ChaiPatti), () => TakeFromStorageToast("Scoop Chai Patti with Spoon!")),
                 ("Sugar", "Sugar", eco.GetStock(IngredientId.Sugar), () => TakeFromStorageToast("Scoop Sugar with Spoon!")),
+                ("Gud (Jaggery)", "Gud", eco.GetStock(IngredientId.Gud), () => TakeFromStorageToast("Scoop Gud with Spoon!")),
                 ("Adrak", "Adrak", eco.GetStock(IngredientId.Adrak), () => GrabRawFromStorage(IngredientId.Adrak)),
                 ("Elaichi", "Elaichi", eco.GetStock(IngredientId.Elaichi), () => GrabRawFromStorage(IngredientId.Elaichi)),
                 ("Kali Mirch", "KaliMirch", eco.GetStock(IngredientId.KaliMirch), () => TakeFromStorageToast("Scoop Kali Mirch with Spoon!")),
                 ("Kulhad Cups", "Kulhad", eco.GetCupStock(CupType.Kulhad), () => GrabCupFromStorage(CupType.Kulhad)),
                 ("Cutting Glass", "CuttingGlass", eco.GetCupStock(CupType.CuttingGlass), () => GrabCupFromStorage(CupType.CuttingGlass)),
                 ("Paper Cups", "Paper", eco.GetCupStock(CupType.Paper), () => GrabCupFromStorage(CupType.Paper)),
-                ("Order +Milk", "Milk", 66, () => OrderIngredient((int)IngredientId.Milk)),
-                ("Order +Adrak", "Adrak", 60, () => OrderIngredient((int)IngredientId.Adrak)),
-                ("Order +Kulhad", "Kulhad", 100, () => OrderCups((int)CupType.Kulhad))
+                ("Order +Gud", "Gud", 55, () => OrderIngredient((int)IngredientId.Gud)),
+                ("Order +Milk", "Milk", 66, () => OrderIngredient((int)IngredientId.Milk))
             };
 
             for (int i = 0; i < slots.Length; i++)
