@@ -6,14 +6,17 @@ using ChaiThela.Audio;
 namespace ChaiThela.Gameplay
 {
     /// <summary>
-    /// Individual ingredient dabba (container) on the thela.
-    /// Scoop with the Spoon OR tap directly when hands are free to take a measured pinch!
+    /// Tactile hands-on Ingredient Dabba:
+    /// - Powder/dry spices (ChaiPatti, Sugar, KaliMirch) REQUIRE holding the Spoon to scoop!
+    /// - Whole aromatics (Adrak, Elaichi) give a raw piece to crush in the Mortar & Pestle first!
     /// </summary>
     public class IngredientDabba : MonoBehaviour, IInteractable
     {
         public IngredientId Ingredient;
         public string DisplayName = "Chai Patti";
         public ChaiPatila TargetPatila;
+
+        public bool NeedsMortar => Ingredient == IngredientId.Adrak || Ingredient == IngredientId.Elaichi;
 
         public string PromptTitle
         {
@@ -28,10 +31,12 @@ namespace ChaiThela.Gameplay
         {
             get
             {
-                var held = PlayerInteractor.Instance?.HeldItem;
+                var held = PlayerInteractor.Instance?.ActiveHeld;
+                if (NeedsMortar)
+                    return $"[E] Pick Raw {DisplayName} (for Mortar)";
                 if (held != null && held.Kind == ToolKind.Spoon)
-                    return held.HasLoadedScoop ? $"[E] Re-scoop {DisplayName}" : $"[E] Scoop {DisplayName}";
-                return $"[E] Take Pinch & Add";
+                    return held.HasLoadedScoop ? $"[E] Re-scoop {DisplayName}" : $"[E] Scoop {DisplayName} with Spoon";
+                return "Hold Tea Spoon to Scoop!";
             }
         }
 
@@ -39,28 +44,42 @@ namespace ChaiThela.Gameplay
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            if (interactor.HeldItem != null && interactor.HeldItem.Kind == ToolKind.Spoon)
+            if (EconomyDomain.Instance != null && EconomyDomain.Instance.GetStock(Ingredient) <= 0)
             {
-                if (EconomyDomain.Instance != null && EconomyDomain.Instance.GetStock(Ingredient) <= 0)
+                EconomyDomain.Instance.RaiseToast($"Out of {DisplayName}! Order on Phone [Tab] or check Storage [I]", GamePalette.UiVermilion);
+                return;
+            }
+
+            if (NeedsMortar)
+            {
+                if (interactor.FindFreeHand() == -1)
                 {
-                    EconomyDomain.Instance.RaiseToast($"Empty! Order {DisplayName} on Phone [Tab]", GamePalette.UiVermilion);
+                    EconomyDomain.Instance?.RaiseToast("Free a hand [Q] to pick raw spice!", GamePalette.UiVermilion);
                     return;
                 }
-                interactor.HeldItem.LoadedSpice = Ingredient;
-                interactor.HeldItem.HasLoadedScoop = true;
+                if (EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(Ingredient, 1))
+                    return;
+                var raw = MortarPestle.SpawnSpiceHandItem(Ingredient, crushed: false);
+                interactor.Grab(raw);
+                ProceduralAudioBank.Instance?.PlayClick();
+                EconomyDomain.Instance?.RaiseToast($"Got raw {DisplayName} · Crush it in Mortar & Pestle!", GamePalette.UiBrass);
+                return;
+            }
+
+            // Require Spoon for Chai Patti, Sugar, and Kali Mirch!
+            var held = interactor.ActiveHeld;
+            if (held != null && held.Kind == ToolKind.Spoon)
+            {
+                held.LoadedSpice = Ingredient;
+                held.HasLoadedScoop = true;
+                held.RefreshScoopVisual();
                 ProceduralAudioBank.Instance?.PlayClink();
                 EconomyDomain.Instance?.RaiseToast($"Scooped {DisplayName} — click Patila to add!", GamePalette.UiBrass);
-                return;
             }
-
-            // Direct pinch convenience so testing feels snappy even if spoon is resting
-            if (interactor.HeldItem == null && TargetPatila != null)
+            else
             {
-                TargetPatila.TryAddIngredient(Ingredient);
-                return;
+                EconomyDomain.Instance?.RaiseToast($"Grab the Tea Spoon first to scoop {DisplayName}!", GamePalette.UiVermilion);
             }
-
-            EconomyDomain.Instance?.RaiseToast("Drop held item [Q] or use Spoon!", GamePalette.UiParchmentDark);
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor) { }

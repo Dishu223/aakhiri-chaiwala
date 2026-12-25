@@ -5,8 +5,8 @@ using ChaiThela.Audio;
 namespace ChaiThela.Gameplay
 {
     /// <summary>
-    /// Any object the player can pick up, carry, place cleanly, or toss in first person.
-    /// Anchors nicely inside a moving thela when not held!
+    /// Any object the player can pick up in Left OR Right hand, place anywhere with ghost preview,
+    /// toss with G, or stack (empty cups up to 6 per hand!).
     /// </summary>
     public class GrabbableItem : MonoBehaviour, IInteractable
     {
@@ -15,31 +15,49 @@ namespace ChaiThela.Gameplay
         public IngredientId LoadedSpice = IngredientId.ChaiPatti;
         public bool HasLoadedScoop = false;
         public bool PlaceableOnFloor = false;
+        public bool IsStackableEmptyCup = false;
+        public int StackCount = 1;
+        public GameObject ScoopVisual;
 
-        public Vector3 HeldLocalPos = new Vector3(0.32f, -0.26f, 0.52f);
+        public Vector3 HeldLocalPos = new Vector3(0.32f, -0.25f, 0.52f);
         public Vector3 HeldLocalRot = new Vector3(0f, 15f, 0f);
 
         public Transform HomeAnchor;
         public Vector3 HomeLocalPos;
         public Vector3 HomeLocalRot;
         public bool IsHeld { get; private set; }
+        public int HeldHandIndex { get; private set; } = -1; // 0 = Right, 1 = Left
 
         private Rigidbody _rb;
         private Collider[] _colliders;
         private Transform _originalParent;
-        private Renderer[] _renderers;
 
-        public virtual string PromptTitle => HasLoadedScoop ? $"{DisplayName} ({LoadedSpice})" : DisplayName;
-        public virtual string PromptAction => PlaceableOnFloor ? "[E] Pick Up / Move" : "[E] Grab";
+        public virtual string PromptTitle
+        {
+            get
+            {
+                if (Kind == ToolKind.Spoon && HasLoadedScoop)
+                    return $"{DisplayName} ({LoadedSpice})";
+                if (Kind == ToolKind.RawSpice)
+                    return $"Raw {LoadedSpice} (Crush in Mortar!)";
+                if (Kind == ToolKind.CrushedSpice)
+                    return $"Crushed {LoadedSpice} (Ready!)";
+                if (IsStackableEmptyCup && StackCount > 1)
+                    return $"{DisplayName} ×{StackCount}";
+                return DisplayName;
+            }
+        }
+
+        public virtual string PromptAction => PlaceableOnFloor ? "[E] Pick Up  ·  [Q] Place" : "[E] Grab";
 
         protected virtual void Awake()
         {
             _rb = GetComponent<Rigidbody>();
-            _colliders = GetComponentsInChildren<Collider>();
-            _renderers = GetComponentsInChildren<Renderer>();
+            _colliders = GetComponentsInChildren<Collider>(true);
             _originalParent = transform.parent;
             HomeLocalPos = transform.localPosition;
             HomeLocalRot = transform.localEulerAngles;
+            RefreshScoopVisual();
         }
 
         public void SetHomeAnchor(Transform anchor)
@@ -50,7 +68,39 @@ namespace ChaiThela.Gameplay
             HomeLocalRot = transform.localEulerAngles;
         }
 
-        public virtual bool CanInteract(PlayerInteractor interactor) => !IsHeld && interactor.HeldItem == null;
+        public void RefreshScoopVisual()
+        {
+            if (ScoopVisual != null)
+            {
+                ScoopVisual.SetActive(HasLoadedScoop);
+                if (HasLoadedScoop)
+                {
+                    var r = ScoopVisual.GetComponent<Renderer>();
+                    if (r != null && r.material != null && r.material.HasProperty("_BaseColor"))
+                        r.material.SetColor("_BaseColor", GetSpiceColor(LoadedSpice));
+                }
+            }
+        }
+
+        public static Color GetSpiceColor(IngredientId id)
+        {
+            return id switch
+            {
+                IngredientId.ChaiPatti => Core.GamePalette.ChaiPattiDark,
+                IngredientId.Sugar => Core.GamePalette.SugarCream,
+                IngredientId.Adrak => Core.GamePalette.AdrakTan,
+                IngredientId.Elaichi => Core.GamePalette.ElaichiGreen,
+                IngredientId.KaliMirch => Core.GamePalette.PepperDark,
+                IngredientId.Milk => Core.GamePalette.ChaiMilk,
+                _ => Core.GamePalette.ChaiWater
+            };
+        }
+
+        public virtual bool CanInteract(PlayerInteractor interactor)
+        {
+            if (IsHeld) return false;
+            return interactor.CanGrabItem(this);
+        }
 
         public virtual void OnPrimaryInteract(PlayerInteractor interactor)
         {
@@ -59,9 +109,10 @@ namespace ChaiThela.Gameplay
 
         public virtual void OnSecondaryInteract(PlayerInteractor interactor) { }
 
-        public virtual void OnGrabbed(Transform holdPoint)
+        public virtual void OnGrabbed(Transform holdPoint, int handIndex)
         {
             IsHeld = true;
+            HeldHandIndex = handIndex;
             _originalParent = transform.parent;
             if (_rb != null)
             {
@@ -70,23 +121,49 @@ namespace ChaiThela.Gameplay
             }
             SetCollidersEnabled(false);
             transform.SetParent(holdPoint, false);
-            transform.localPosition = HeldLocalPos;
-            transform.localEulerAngles = HeldLocalRot;
+            Vector3 p = HeldLocalPos;
+            Vector3 r = HeldLocalRot;
+            if (handIndex == 1) // Mirror cleanly for Left Hand!
+            {
+                p.x = -Mathf.Abs(p.x == 0f ? 0.28f : p.x);
+                r.y = -r.y;
+                r.z = -r.z;
+            }
+            transform.localPosition = p;
+            transform.localEulerAngles = r;
             ProceduralAudioBank.Instance?.PlayClick();
         }
 
-        public virtual void OnDropped(Vector3 worldPos, Quaternion worldRot, Vector3 throwVelocity)
+        public virtual void PlaceAt(Vector3 worldPos, Quaternion worldRot, Transform newParent, bool keepKinematic = true)
         {
             IsHeld = false;
-            transform.SetParent(PlaceableOnFloor ? null : (HomeAnchor != null ? HomeAnchor : _originalParent), true);
+            HeldHandIndex = -1;
+            transform.SetParent(newParent, true);
             transform.position = worldPos;
             transform.rotation = worldRot;
             SetCollidersEnabled(true);
 
             if (_rb != null)
             {
-                _rb.isKinematic = PlaceableOnFloor;
-                _rb.useGravity = !PlaceableOnFloor;
+                _rb.isKinematic = keepKinematic;
+                _rb.useGravity = !keepKinematic;
+            }
+        }
+
+        public virtual void OnDropped(Vector3 worldPos, Quaternion worldRot, Vector3 throwVelocity)
+        {
+            IsHeld = false;
+            HeldHandIndex = -1;
+            transform.SetParent(null, true);
+            transform.position = worldPos;
+            transform.rotation = worldRot;
+            SetCollidersEnabled(true);
+
+            if (_rb != null)
+            {
+                bool staticDrop = PlaceableOnFloor || throwVelocity.sqrMagnitude < 0.05f;
+                _rb.isKinematic = staticDrop;
+                _rb.useGravity = !staticDrop;
                 if (!_rb.isKinematic)
                 {
                     _rb.linearVelocity = throwVelocity;
@@ -95,24 +172,10 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        public void SnapHome()
-        {
-            if (HomeAnchor == null) return;
-            IsHeld = false;
-            SetCollidersEnabled(true);
-            transform.SetParent(HomeAnchor, false);
-            transform.localPosition = HomeLocalPos;
-            transform.localEulerAngles = HomeLocalRot;
-            if (_rb != null)
-            {
-                _rb.isKinematic = true;
-                _rb.useGravity = false;
-            }
-        }
-
         public void SetCollidersEnabled(bool enabled)
         {
-            if (_colliders == null) return;
+            if (_colliders == null)
+                _colliders = GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < _colliders.Length; i++)
                 if (_colliders[i] != null) _colliders[i].enabled = enabled;
         }
