@@ -219,6 +219,9 @@ namespace ChaiThela.UI
 
         private void Update()
         {
+            if (MainMenuUI.Instance != null && MainMenuUI.Instance.IsOpen)
+                return;
+
             var kb = Keyboard.current;
             if (kb != null)
             {
@@ -240,6 +243,9 @@ namespace ChaiThela.UI
                     else if (_reserveOpen) CloseReserveInventory();
                     else if (_testOpen) ToggleTestPanel();
                     else if (_controlsOpen) ToggleControls();
+                    else if (_confirmPanel != null && _confirmPanel.activeSelf) { _confirmPanel.SetActive(false); RefreshCursor(); }
+                    else if (_stackPickerPanel != null && _stackPickerPanel.activeSelf) { _stackPickerPanel.SetActive(false); RefreshCursor(); }
+                    else MainMenuUI.Instance?.OpenMenu();
                 }
             }
 
@@ -1174,8 +1180,8 @@ namespace ChaiThela.UI
                     var entry = eco.GetCatalogEntry(ids[i]);
                     if (entry == null) continue;
                     int stock = eco.GetStock(ids[i]);
-                    var ord = new DeliveryBoxOrder { Kind = DeliveryBoxKind.Ingredient, Ingredient = ids[i], Quantity = entry.UnitsPerPack, Label = entry.ShortName };
-                    AddShopRow(entry.ShortName + $" (×{entry.UnitsPerPack})", $"Have {stock}", entry.PackCostINR, false, ord);
+                    var ord = new DeliveryBoxOrder { Kind = DeliveryBoxKind.Ingredient, Ingredient = ids[i], Quantity = entry.UnitsPerPack, Label = entry.ShortLabel };
+                    AddShopRow(entry.ShortLabel + $" (×{entry.UnitsPerPack})", $"Have {stock}", entry.PackCostINR, false, ord);
                 }
             }
             else if (_shopCategory == 1)

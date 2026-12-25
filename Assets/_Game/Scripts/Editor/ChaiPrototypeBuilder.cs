@@ -108,8 +108,10 @@ namespace ChaiThela.EditorTools
             // Build First-Person Player behind the cooking deck looking south across the busy crossroads!
             var player = BuildPlayer(stallPos + new Vector3(0.0f, 0.25f, 1.55f), 180f);
 
-            // Build handcrafted "Chai Dusk" UI Canvas
+            // Build handcrafted "Chai Dusk" UI Canvas + Main Menu
             BuildUI();
+            var menuGo = new GameObject("MainMenuController");
+            menuGo.AddComponent<MainMenuUI>().ShowOnStart = true;
 
             // Save & register scene
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ScenePath));
