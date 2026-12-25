@@ -161,13 +161,14 @@ namespace ChaiThela.Gameplay
 
             if (_rb != null)
             {
-                bool staticDrop = PlaceableOnFloor || throwVelocity.sqrMagnitude < 0.05f;
+                bool isThrow = throwVelocity.sqrMagnitude > 0.10f;
+                bool staticDrop = !isThrow && PlaceableOnFloor;
                 _rb.isKinematic = staticDrop;
                 _rb.useGravity = !staticDrop;
                 if (!_rb.isKinematic)
                 {
                     _rb.linearVelocity = throwVelocity;
-                    _rb.angularVelocity = Random.insideUnitSphere * 2.2f;
+                    _rb.angularVelocity = Random.insideUnitSphere * 2.8f;
                 }
             }
         }

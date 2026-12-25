@@ -317,17 +317,43 @@ namespace ChaiThela.Gameplay
             var rLeg = _visualRoot.Find("Leg_R");
             var lShoe = _visualRoot.Find("Shoe_L");
             var rShoe = _visualRoot.Find("Shoe_R");
+            var lShin = _visualRoot.Find("Shin_L");
+            var rShin = _visualRoot.Find("Shin_R");
+
+            if (seated && lLeg != null && (lShin == null || rShin == null))
+            {
+                var mat = lLeg.GetComponent<Renderer>()?.sharedMaterial;
+                if (mat != null)
+                {
+                    if (lShin == null)
+                        lShin = Core.ProceduralMeshFactory.MakePrimitive("Shin_L", PrimitiveType.Capsule, mat, _visualRoot, Vector3.zero, Vector3.zero, new Vector3(0.125f, 0.21f, 0.125f)).transform;
+                    if (rShin == null)
+                        rShin = Core.ProceduralMeshFactory.MakePrimitive("Shin_R", PrimitiveType.Capsule, mat, _visualRoot, Vector3.zero, Vector3.zero, new Vector3(0.125f, 0.21f, 0.125f)).transform;
+                }
+            }
+
             if (seated)
             {
-                if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.58f, 0.22f); lLeg.localEulerAngles = new Vector3(82f, 0f, 0f); }
-                if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.58f, 0.22f); rLeg.localEulerAngles = new Vector3(82f, 0f, 0f); }
-                if (lShoe != null) { lShoe.localPosition = new Vector3(-0.105f, 0.24f, 0.42f); }
-                if (rShoe != null) { rShoe.localPosition = new Vector3(0.105f, 0.24f, 0.42f); }
+                // Adjust body slightly down so hips rest cleanly ON top of stool/chair seat (0.42m..0.46m)!
+                _visualRoot.localPosition = new Vector3(0f, -0.26f + Mathf.Sin(Time.time * 2.0f) * 0.008f, -0.02f);
+                _visualRoot.localEulerAngles = Vector3.zero;
+
+                // Horizontal thighs resting forward on seat (shortened scale!)
+                if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.72f, 0.14f); lLeg.localScale = new Vector3(0.135f, 0.21f, 0.135f); lLeg.localEulerAngles = new Vector3(90f, 0f, 0f); }
+                if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.72f, 0.14f); rLeg.localScale = new Vector3(0.135f, 0.21f, 0.135f); rLeg.localEulerAngles = new Vector3(90f, 0f, 0f); }
+                // Vertical lower shins straight down from knee to floor!
+                if (lShin != null) { lShin.gameObject.SetActive(true); lShin.localPosition = new Vector3(-0.105f, 0.49f, 0.31f); lShin.localEulerAngles = Vector3.zero; }
+                if (rShin != null) { rShin.gameObject.SetActive(true); rShin.localPosition = new Vector3(0.105f, 0.49f, 0.31f); rShin.localEulerAngles = Vector3.zero; }
+                // Shoes planted solidly on the sidewalk!
+                if (lShoe != null) { lShoe.localPosition = new Vector3(-0.105f, 0.31f, 0.36f); }
+                if (rShoe != null) { rShoe.localPosition = new Vector3(0.105f, 0.31f, 0.36f); }
             }
             else
             {
-                if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.42f, 0f); lLeg.localEulerAngles = new Vector3(0f, 0f, -2f); }
-                if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.42f, 0f); rLeg.localEulerAngles = new Vector3(0f, 0f, 2f); }
+                if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.42f, 0f); lLeg.localScale = new Vector3(0.145f, 0.42f, 0.145f); lLeg.localEulerAngles = new Vector3(0f, 0f, -2f); }
+                if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.42f, 0f); rLeg.localScale = new Vector3(0.145f, 0.42f, 0.145f); rLeg.localEulerAngles = new Vector3(0f, 0f, 2f); }
+                if (lShin != null) lShin.gameObject.SetActive(false);
+                if (rShin != null) rShin.gameObject.SetActive(false);
                 if (lShoe != null) { lShoe.localPosition = new Vector3(-0.105f, 0.06f, 0.055f); }
                 if (rShoe != null) { rShoe.localPosition = new Vector3(0.105f, 0.06f, 0.055f); }
             }

@@ -12,6 +12,7 @@ namespace ChaiThela.Gameplay
         public float WalkSpeed = 4.2f;
         public float SprintSpeed = 6.9f;
         public float PushCartSpeed = 2.2f;
+        public float JumpHeight = 1.22f;
         public float Gravity = -18f;
         public float MouseSensitivity = 0.14f;
 
@@ -95,6 +96,12 @@ namespace ChaiThela.Gameplay
             if (crouch) targetSpeed *= 0.55f;
 
             if (_cc.isGrounded && _verticalVel < 0f) _verticalVel = -2f;
+            bool canJump = !IsPushingThela && (PlayerInteractor.Instance == null || !PlayerInteractor.Instance.IsUsingTimingNeedle);
+            if (_cc.isGrounded && canJump && kb.spaceKey.wasPressedThisFrame)
+            {
+                _verticalVel = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                Audio.ProceduralAudioBank.Instance?.PlayPop();
+            }
             _verticalVel += Gravity * Time.deltaTime;
 
             Vector3 velocity = move * targetSpeed;
@@ -123,6 +130,12 @@ namespace ChaiThela.Gameplay
         {
             if (_cc == null) return;
             if (_cc.isGrounded && _verticalVel < 0f) _verticalVel = -2f;
+            bool canJump = !IsPushingThela && (PlayerInteractor.Instance == null || !PlayerInteractor.Instance.IsUsingTimingNeedle);
+            if (_cc.isGrounded && canJump && kb.spaceKey.wasPressedThisFrame)
+            {
+                _verticalVel = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                Audio.ProceduralAudioBank.Instance?.PlayPop();
+            }
             _verticalVel += Gravity * Time.deltaTime;
             _cc.Move(new Vector3(0f, _verticalVel, 0f) * Time.deltaTime);
         }
