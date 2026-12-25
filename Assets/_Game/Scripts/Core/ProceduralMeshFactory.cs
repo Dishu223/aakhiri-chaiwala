@@ -287,9 +287,27 @@ namespace ChaiThela.Core
                     int i1 = i0 + 1;
                     int i2 = i0 + row;
                     int i3 = i2 + 1;
-                    // Double-sided so visible from beneath the thela!
+                    // Single clean winding (double-sided handled by giving proper top/bottom vertices or material Cull Off!)
                     tris.Add(i0); tris.Add(i2); tris.Add(i1);
                     tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                }
+            }
+
+            // Add clean mirrored underside shell offset slightly down (-0.022m) so awning has solid cloth thickness!
+            int baseCount = verts.Count;
+            for (int i = 0; i < baseCount; i++)
+            {
+                verts.Add(verts[i] + Vector3.down * 0.022f);
+                uvs.Add(uvs[i]);
+            }
+            for (int z = 0; z < segsZ; z++)
+            {
+                for (int x = 0; x < segsX; x++)
+                {
+                    int i0 = baseCount + z * row + x;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + row;
+                    int i3 = i2 + 1;
                     tris.Add(i0); tris.Add(i1); tris.Add(i2);
                     tris.Add(i1); tris.Add(i3); tris.Add(i2);
                 }

@@ -213,7 +213,7 @@ namespace ChaiThela.EditorTools
             BuildMortarPestle(root.transform, brassMat, new Vector3(0.06f, 0.98f, 0.12f));
 
             // Multi-Cup Serving Tray sitting cleanly on open deck space!
-            BuildServingTray(root.transform, brassMat, steelMat, new Vector3(0.42f, 0.99f, 0.16f));
+            BuildServingTray(root.transform, brassMat, woodMat, new Vector3(0.42f, 0.996f, 0.16f));
 
             // Cup Dispensers on right side of deck
             BuildCupDispenser(root.transform, CupType.Kulhad, "Kulhad Stack", new Vector3(0.68f, 1.00f, -0.18f));
@@ -441,7 +441,7 @@ namespace ChaiThela.EditorTools
             go.transform.localPosition = pos;
             go.AddComponent<BlenderAssetSlot>().AssetName = "Prop_ServingTray";
 
-            ProceduralMeshFactory.MakePrimitive("TrayDeck", PrimitiveType.Cube, steelMat, go.transform, new Vector3(0, 0.012f, 0), Vector3.zero, new Vector3(0.38f, 0.024f, 0.28f));
+            ProceduralMeshFactory.MakePrimitive("TrayDeck", PrimitiveType.Cube, steelMat, go.transform, new Vector3(0, 0.014f, 0), Vector3.zero, new Vector3(0.38f, 0.028f, 0.28f));
             ProceduralMeshFactory.MakePrimitive("RimF", PrimitiveType.Cube, brassMat, go.transform, new Vector3(0, 0.026f, 0.135f), Vector3.zero, new Vector3(0.39f, 0.028f, 0.018f));
             ProceduralMeshFactory.MakePrimitive("RimB", PrimitiveType.Cube, brassMat, go.transform, new Vector3(0, 0.026f, -0.135f), Vector3.zero, new Vector3(0.39f, 0.028f, 0.018f));
             ProceduralMeshFactory.MakePrimitive("RimL", PrimitiveType.Cube, brassMat, go.transform, new Vector3(-0.185f, 0.026f, 0), Vector3.zero, new Vector3(0.018f, 0.028f, 0.28f));
@@ -515,7 +515,9 @@ namespace ChaiThela.EditorTools
             go.transform.SetParent(parent, false);
             go.transform.localPosition = new Vector3(0, 2.22f, 0.02f);
             go.AddComponent<BlenderAssetSlot>().AssetName = "Cosmetic_Awning_Striped";
-            ProceduralMeshFactory.MakePart("Canopy", ProceduralMeshFactory.CreateScallopedAwningMesh(), accentMat, go.transform, Vector3.zero, Vector3.zero, Vector3.one);
+            // Dedicated awning material with outline off so thin cloth never z-fights black!
+            var canopyMat = GamePalette.MakeToon("Mat_AwningCanopy", GamePalette.Vermilion, 0.22f, 0.06f, 0.0f);
+            ProceduralMeshFactory.MakePart("Canopy", ProceduralMeshFactory.CreateScallopedAwningMesh(), canopyMat, go.transform, Vector3.zero, Vector3.zero, Vector3.one);
             return go;
         }
 
