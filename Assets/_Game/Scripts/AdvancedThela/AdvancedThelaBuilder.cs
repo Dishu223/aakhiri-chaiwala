@@ -425,8 +425,12 @@ namespace ChaiThela.Advanced
             var cylMat = GamePalette.MakeToon("Mat_AdvCylinderRed", GamePalette.CylinderRed, 0.24f, 0.28f, 0.0028f);
             var hoseMat = GamePalette.MakeToon("Mat_AdvGasHose", GamePalette.HoseGreen, 0.16f, 0.14f, 0.0018f);
             Mesh cylMesh = ProceduralMeshFactory.CreateGasCylinderMesh();
-            ProceduralMeshFactory.MakePart("SpareGasCylinder", cylMesh, cylMat, props,
+            var cylObj = ProceduralMeshFactory.MakePart("SpareGasCylinder", cylMesh, cylMat, props,
                 new Vector3(-0.88f, CabinetBottomY + 0.036f, 0.02f), Vector3.zero, new Vector3(0.76f, 0.72f, 0.76f));
+            var cylCol = cylObj.AddComponent<BoxCollider>();
+            cylCol.size = new Vector3(0.32f, 0.56f, 0.32f);
+            cylCol.center = new Vector3(0, 0.28f, 0);
+            cylObj.AddComponent<AdvancedSimpleInteract>().Init("Spare LPG Cylinder (14.2 kg)", "[E] Check Gas Level", "Gas Cylinder 94% Full · Ready!");
             // Brass valve cap & green regulator hose curving toward stove underside
             ProceduralMeshFactory.MakePrimitive("Regulator", PrimitiveType.Cylinder, brassMat, props,
                 new Vector3(-0.88f, CabinetBottomY + 0.455f, 0.02f), Vector3.zero, new Vector3(0.056f, 0.016f, 0.056f));
@@ -477,9 +481,13 @@ namespace ChaiThela.Advanced
                 new Vector3(0f, 0.088f, -0.114f), Vector3.zero, new Vector3(0.056f, 0.042f, 0.008f));
             ProceduralMeshFactory.MakePrimitive("Keyhole", PrimitiveType.Cylinder, ironMat, galla,
                 new Vector3(0f, 0.086f, -0.118f), new Vector3(90f, 0f, 0f), new Vector3(0.014f, 0.004f, 0.014f));
-            // Hinged brass carry handle on top lid
+            // Hinged brass carry handle on top lid + full interactivity!
             ProceduralMeshFactory.MakePrimitive("CarryHandle", PrimitiveType.Cube, brassMat, galla,
                 new Vector3(0f, 0.144f, 0f), Vector3.zero, new Vector3(0.11f, 0.014f, 0.016f));
+            var gallaCol = galla.gameObject.AddComponent<BoxCollider>();
+            gallaCol.size = new Vector3(0.34f, 0.18f, 0.26f);
+            gallaCol.center = new Vector3(0, 0.08f, 0);
+            galla.gameObject.AddComponent<AdvancedReserveInteract>().Init("Cash Galla Box", "[E] Open Reserve & Cash");
 
             // Extra stacked steel canister on left utility floor next to LPG cylinder
             ProceduralMeshFactory.MakePrimitive("SpareSteelCan", PrimitiveType.Cylinder, steelMat, props,
@@ -519,10 +527,14 @@ namespace ChaiThela.Advanced
                         new Vector3(size.x - 0.01f, 0.044f, 0.016f));
                 }
             }
-            // Inner tea/spice carton packets peeking inside
+            // Inner tea/spice carton packets peeking inside + interactive crate collider!
             ProceduralMeshFactory.MakePrimitive("InnerCarton", PrimitiveType.Cube, cargoMat, crate,
                 new Vector3(0f, size.y * 0.52f, 0f), new Vector3(0f, 8f, 0f),
                 new Vector3(size.x - 0.09f, size.y - 0.04f, size.z - 0.09f));
+            var crateCol = crate.gameObject.AddComponent<BoxCollider>();
+            crateCol.size = size;
+            crateCol.center = new Vector3(0f, size.y * 0.5f, 0f);
+            crate.gameObject.AddComponent<AdvancedReserveInteract>().Init("Supply Crate", "[E] Open Reserve Inventory");
         }
 
         private static void BuildMainDeckAndServiceLedge(

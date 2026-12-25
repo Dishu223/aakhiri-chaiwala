@@ -448,7 +448,7 @@ namespace ChaiThela.Advanced
                     for (int i = 0; i < Wheels.Count; i++)
                     {
                         if (Wheels[i] != null)
-                            Wheels[i].Rotate(Vector3.right, spin, Space.Self);
+                            Wheels[i].Rotate(Vector3.forward, spin, Space.Self);
                     }
                 }
                 _lastPos = transform.position;

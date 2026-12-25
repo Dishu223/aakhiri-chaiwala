@@ -335,6 +335,25 @@ namespace ChaiThela.EditorTools
             patila.LiquidRenderer = liq.GetComponent<Renderer>();
             patila.SteamParticles = ps;
 
+            // Make ChaiPatila pickable ([R] or [E] when brewed/empty!) to pour directly onto cups & trays!
+            var patRb = patGo.AddComponent<Rigidbody>();
+            patRb.isKinematic = true;
+            var patGrab = patGo.AddComponent<GrabbableItem>();
+            patGrab.Kind = ToolKind.Patila;
+            patGrab.DisplayName = "Chai Patila";
+            patGrab.HomeAnchor = stove.transform;
+            patGrab.HeldLocalPos = new Vector3(0.06f, -0.24f, 0.52f);
+            patGrab.HeldLocalRot = new Vector3(14f, -12f, 0f);
+
+            // Magnetic burner snap anchor so Patila snaps dead-center atop the stove grates!
+            var burnSnap = new GameObject("Snap_BurnerCenter");
+            burnSnap.transform.SetParent(stove.transform, false);
+            burnSnap.transform.localPosition = new Vector3(0, 0.102f, 0);
+            var bs = burnSnap.AddComponent<SnapAnchor>();
+            bs.AcceptedKind = ToolKind.Patila;
+            bs.Label = "Stove Burner";
+            bs.SnapRadius = 0.45f;
+
             // Rotary Gas Knob on front of stove with painted white dial line!
             var knobGo = new GameObject("GasKnob");
             knobGo.transform.SetParent(stove.transform, false);
@@ -666,7 +685,16 @@ namespace ChaiThela.EditorTools
             // 1 movable tea table beside the stools
             BuildTeaTable("Furn_TeaTable_1", stallPos + new Vector3(-2.45f, 0f, -1.05f));
 
-            // Authentic Phool Jhaadu (broom) leaning against right edge of thela
+            // Authentic Phool Jhaadu (broom) leaning against right edge of thela + magnetic SnapAnchor!
+            var broomSnapGo = new GameObject("Snap_BroomSide");
+            broomSnapGo.transform.SetParent(thela, false);
+            broomSnapGo.transform.localPosition = new Vector3(1.12f, 0.45f, 0.1f);
+            broomSnapGo.transform.localEulerAngles = new Vector3(0, 0, -14);
+            var brSnap = broomSnapGo.AddComponent<SnapAnchor>();
+            brSnap.AcceptedKind = ToolKind.Broom;
+            brSnap.Label = "Thela Side Hook";
+            brSnap.SnapRadius = 0.72f;
+
             var broom = new GameObject("Tool_Jhaadu_Broom");
             broom.transform.SetParent(thela, false);
             broom.transform.localPosition = new Vector3(1.12f, 0.45f, 0.1f);
@@ -683,7 +711,15 @@ namespace ChaiThela.EditorTools
             bg.HeldLocalPos = new Vector3(0.38f, -0.28f, 0.56f);
             bg.HeldLocalRot = new Vector3(32, -12, 8);
 
-            // Coiled Water Pipe + Brass Spray Nozzle
+            // Coiled Water Pipe + Brass Spray Nozzle + magnetic SnapAnchor!
+            var pipeSnapGo = new GameObject("Snap_WaterPipe");
+            pipeSnapGo.transform.SetParent(thela, false);
+            pipeSnapGo.transform.localPosition = new Vector3(1.14f, 0.18f, -0.35f);
+            var pSnap = pipeSnapGo.AddComponent<SnapAnchor>();
+            pSnap.AcceptedKind = ToolKind.WaterPipe;
+            pSnap.Label = "Thela Pipe Hook";
+            pSnap.SnapRadius = 0.65f;
+
             var pipe = new GameObject("Tool_WaterPipe");
             pipe.transform.SetParent(thela, false);
             pipe.transform.localPosition = new Vector3(1.14f, 0.18f, -0.35f);
