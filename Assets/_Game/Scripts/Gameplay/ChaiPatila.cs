@@ -64,9 +64,11 @@ namespace ChaiThela.Gameplay
         {
             get
             {
-                var held = PlayerInteractor.Instance?.HeldItem;
+                var held = PlayerInteractor.Instance?.ActiveHeld;
                 if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop)
                     return $"[E] Add {held.LoadedSpice}";
+                if (held != null && held.Kind == ToolKind.CrushedSpice)
+                    return $"[E] Drop Crushed {held.LoadedSpice}";
                 if (held != null && held.Kind == ToolKind.WaterJug)
                     return "[E] Pour Water";
                 if (held != null && held.Kind == ToolKind.MilkJug)
@@ -89,12 +91,27 @@ namespace ChaiThela.Gameplay
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            var held = interactor.HeldItem;
+            var held = interactor.ActiveHeld;
 
             if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop)
             {
                 if (TryAddIngredient(held.LoadedSpice))
+                {
                     held.HasLoadedScoop = false;
+                    held.RefreshScoopVisual();
+                }
+                return;
+            }
+
+            if (held != null && held.Kind == ToolKind.CrushedSpice)
+            {
+                int cur = _added.TryGetValue(held.LoadedSpice, out int v) ? v : 0;
+                _added[held.LoadedSpice] = cur + 1;
+                ProceduralAudioBank.Instance?.PlayClink();
+                EconomyDomain.Instance?.RaiseToast($"+ Crushed {held.LoadedSpice}!", GamePalette.UiSage);
+                interactor.ConsumeActiveHeld();
+                UpdateVisuals();
+                OnPatilaChanged?.Invoke(this);
                 return;
             }
 
@@ -119,7 +136,23 @@ namespace ChaiThela.Gameplay
                 {
                     if (IsBrewComplete && ServingsRemaining > 0)
                     {
-                        cup.Fill(_added, FinalQuality);
+                        if (cup.StackCount > 1)
+                        {
+                            // Pop 1 cup off the stack if the other hand is free!
+                            int free = (interactor.GetHand(1 - interactor.ActiveHand) == null) ? (1 - interactor.ActiveHand) : -1;
+                            if (free == -1)
+                            {
+                                EconomyDomain.Instance?.RaiseToast("Free your other hand [Q] or place stack first! (1 filled cup per hand)", GamePalette.UiVermilion);
+                                return;
+                            }
+                            var popped = cup.PopOneFromStack();
+                            popped.Fill(_added, FinalQuality);
+                            interactor.Grab(popped);
+                        }
+                        else
+                        {
+                            cup.Fill(_added, FinalQuality);
+                        }
                         ServingsRemaining--;
                         ProceduralAudioBank.Instance?.PlayPour();
                         EconomyDomain.Instance?.RaiseToast($"Poured {FinalQuality} Chai ({ServingsRemaining} left)", GamePalette.UiBrass);

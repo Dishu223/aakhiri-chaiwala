@@ -10,8 +10,8 @@ namespace ChaiThela.Gameplay
 
         [Header("Movement")]
         public float WalkSpeed = 4.2f;
-        public float SprintSpeed = 6.4f;
-        public float PushCartSpeed = 2.1f;
+        public float SprintSpeed = 6.9f;
+        public float PushCartSpeed = 2.2f;
         public float Gravity = -18f;
         public float MouseSensitivity = 0.14f;
 
@@ -21,11 +21,15 @@ namespace ChaiThela.Gameplay
         public float CrouchEyeHeight = 1.12f;
         public float BobFrequency = 9.5f;
         public float BobAmplitude = 0.032f;
+        public float BaseFov = 68f;
+        public float SprintFov = 75f;
 
         public bool ControlsLocked { get; set; }
         public bool IsPushingThela { get; set; }
+        public bool IsSprinting { get; private set; }
 
         private CharacterController _cc;
+        private Camera _cam;
         private float _yaw;
         private float _pitch;
         private float _verticalVel;
@@ -38,6 +42,7 @@ namespace ChaiThela.Gameplay
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             _cc = GetComponent<CharacterController>();
+            _cam = GetComponentInChildren<Camera>();
             _yaw = transform.eulerAngles.y;
             _currentEyeHeight = StandingEyeHeight;
             SetCursorFree(false);
@@ -56,6 +61,7 @@ namespace ChaiThela.Gameplay
         {
             if (ControlsLocked || _cursorFree)
             {
+                IsSprinting = false;
                 ApplyGravityOnly();
                 return;
             }
@@ -81,8 +87,11 @@ namespace ChaiThela.Gameplay
             Vector3 move = (transform.right * moveX + transform.forward * moveZ);
             if (move.sqrMagnitude > 1f) move.Normalize();
 
-            bool crouch = kb.leftCtrlKey.isPressed || kb.cKey.isPressed && false; // C reserved for Cosmetics!
-            float targetSpeed = IsPushingThela ? PushCartSpeed : (kb.leftShiftKey.isPressed ? SprintSpeed : WalkSpeed);
+            bool crouch = kb.leftCtrlKey.isPressed;
+            bool sprintHeld = kb.leftShiftKey.isPressed && !crouch && !IsPushingThela && moveZ > 0.1f;
+            IsSprinting = sprintHeld;
+
+            float targetSpeed = IsPushingThela ? PushCartSpeed : (sprintHeld ? SprintSpeed : WalkSpeed);
             if (crouch) targetSpeed *= 0.55f;
 
             if (_cc.isGrounded && _verticalVel < 0f) _verticalVel = -2f;
@@ -92,19 +101,22 @@ namespace ChaiThela.Gameplay
             velocity.y = _verticalVel;
             _cc.Move(velocity * Time.deltaTime);
 
+            // Subtle sprint FOV punch
+            if (_cam != null)
+                _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, sprintHeld ? SprintFov : BaseFov, Time.deltaTime * 8f);
+
             // Subtle head bob & crouch height
             float targetHeight = crouch ? CrouchEyeHeight : StandingEyeHeight;
             _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, targetHeight, Time.deltaTime * 10f);
             float bobOffset = 0f;
             if (_cc.isGrounded && move.sqrMagnitude > 0.05f)
             {
-                _bobTimer += Time.deltaTime * BobFrequency * (IsPushingThela ? 0.65f : 1f);
-                bobOffset = Mathf.Sin(_bobTimer) * BobAmplitude * (IsPushingThela ? 0.6f : 1f);
+                float freqMult = sprintHeld ? 1.38f : (IsPushingThela ? 0.65f : 1f);
+                _bobTimer += Time.deltaTime * BobFrequency * freqMult;
+                bobOffset = Mathf.Sin(_bobTimer) * BobAmplitude * (sprintHeld ? 1.35f : (IsPushingThela ? 0.6f : 1f));
             }
             if (CameraPivot != null)
-            {
                 CameraPivot.localPosition = new Vector3(0f, _currentEyeHeight + bobOffset, 0f);
-            }
         }
 
         private void ApplyGravityOnly()

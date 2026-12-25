@@ -119,6 +119,11 @@ namespace ChaiThela.Gameplay
 
                 var npc = new GameObject($"AmbientNPC_{i}");
                 npc.transform.position = pos;
+                var ncap = npc.AddComponent<CapsuleCollider>();
+                ncap.center = new Vector3(0, 0.86f, 0);
+                ncap.height = 1.72f;
+                ncap.radius = 0.34f;
+                npc.AddComponent<NpcHitReaction>();
                 int style = i % 3;
                 var visual = ProceduralMeshFactory.BuildStylizedNpc($"NPC_Style{style}", npc.transform,
                     skins[i % skins.Length], tops[i % tops.Length], bottoms[i % bottoms.Length], GamePalette.HairDark, style);
@@ -175,6 +180,7 @@ namespace ChaiThela.Gameplay
             cap.center = new Vector3(0, 0.88f, 0);
             cap.height = 1.72f;
             cap.radius = 0.34f;
+            go.AddComponent<NpcHitReaction>();
 
             var agent = go.AddComponent<CustomerAgent>();
             agent.Initialize(order, waitSpot, exitSpot, visual.transform);

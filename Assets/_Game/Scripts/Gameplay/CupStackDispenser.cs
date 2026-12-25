@@ -19,34 +19,50 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        public string PromptAction => $"[E] Take {Type} Cup";
+        public string PromptAction => $"[E] Grab / Stack {Type}";
 
-        public bool CanInteract(PlayerInteractor interactor) => interactor.HeldItem == null;
+        public bool CanInteract(PlayerInteractor interactor)
+        {
+            // Allow grabbing if hand is free OR matching empty cup stack < 6!
+            for (int h = 0; h < 2; h++)
+            {
+                var item = interactor.GetHand(h);
+                if (item == null) return true;
+                if (item is CupItem c && !c.IsFilled && c.Type == Type && c.StackCount < 6) return true;
+            }
+            return false;
+        }
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
             if (EconomyDomain.Instance != null && EconomyDomain.Instance.GetCupStock(Type) <= 0)
             {
-                EconomyDomain.Instance.RaiseToast($"Out of {Type} cups! Order on Phone [Tab]", GamePalette.UiVermilion);
+                EconomyDomain.Instance.RaiseToast($"Out of {Type} cups! Order on Phone [Tab] or Storage [I]", GamePalette.UiVermilion);
                 return;
             }
             if (EconomyDomain.Instance != null)
                 EconomyDomain.Instance.AddCups(Type, -1);
 
-            var cupGo = new GameObject($"Cup_{Type}");
-            var slot = cupGo.AddComponent<BlenderAssetSlot>();
-            slot.AssetName = Type == CupType.Kulhad ? "Cup_Kulhad"
-                           : Type == CupType.CuttingGlass ? "Cup_CuttingGlass"
+            var cupItem = SpawnSingleCup(Type);
+            interactor.Grab(cupItem);
+            ProceduralAudioBank.Instance?.PlayClink();
+        }
+
+        public static CupItem SpawnSingleCup(CupType type)
+        {
+            var cupGo = new GameObject($"Cup_{type}");
+            cupGo.AddComponent<BlenderAssetSlot>().AssetName = type == CupType.Kulhad ? "Cup_Kulhad"
+                           : type == CupType.CuttingGlass ? "Cup_CuttingGlass"
                            : "Cup_Paper";
 
-            Mesh mesh = Type == CupType.Kulhad ? ProceduralMeshFactory.CreateKulhadMesh()
-                      : Type == CupType.CuttingGlass ? ProceduralMeshFactory.CreateCuttingGlassMesh()
+            Mesh mesh = type == CupType.Kulhad ? ProceduralMeshFactory.CreateKulhadMesh()
+                      : type == CupType.CuttingGlass ? ProceduralMeshFactory.CreateCuttingGlassMesh()
                       : ProceduralMeshFactory.CreatePaperCupMesh();
-            Color col = Type == CupType.Kulhad ? GamePalette.TerracottaCup
-                      : Type == CupType.CuttingGlass ? GamePalette.GlassTint
+            Color col = type == CupType.Kulhad ? GamePalette.TerracottaCup
+                      : type == CupType.CuttingGlass ? GamePalette.GlassTint
                       : GamePalette.UiParchment;
 
-            var cupMat = GamePalette.MakeToon($"Mat_{Type}Cup", col, 0.25f, Type == CupType.CuttingGlass ? 0.45f : 0.08f, 0.0028f);
+            var cupMat = GamePalette.MakeToon($"Mat_{type}Cup", col, 0.25f, type == CupType.CuttingGlass ? 0.45f : 0.08f, 0.0028f);
             ProceduralMeshFactory.MakePart("CupMesh", mesh, cupMat, cupGo.transform, Vector3.zero, Vector3.zero, Vector3.one);
 
             var liq = ProceduralMeshFactory.MakePrimitive("ChaiLiquid", PrimitiveType.Cylinder,
@@ -55,21 +71,19 @@ namespace ChaiThela.Gameplay
             liq.SetActive(false);
 
             var bc = cupGo.AddComponent<BoxCollider>();
-            bc.size = new Vector3(0.09f, 0.10f, 0.09f);
+            bc.size = new Vector3(0.095f, 0.10f, 0.095f);
             bc.center = new Vector3(0, 0.05f, 0);
 
             var rb = cupGo.AddComponent<Rigidbody>();
             rb.mass = 0.2f;
 
             var cupItem = cupGo.AddComponent<CupItem>();
-            cupItem.Type = Type;
-            cupItem.DisplayName = DisplayName;
+            cupItem.Type = type;
+            cupItem.DisplayName = type.ToString();
             cupItem.LiquidFillVisual = liq;
             cupItem.HeldLocalPos = new Vector3(0.28f, -0.22f, 0.48f);
-            cupItem.HeldLocalRot = new Vector3(0f, 0f, 0f);
-
-            interactor.Grab(cupItem);
-            ProceduralAudioBank.Instance?.PlayClink();
+            cupItem.HeldLocalRot = Vector3.zero;
+            return cupItem;
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor) { }

@@ -41,14 +41,12 @@ namespace ChaiThela.Gameplay
             get
             {
                 if (State != CustomerState.WaitingOrder) return "";
-                var held = PlayerInteractor.Instance?.HeldItem;
-                if (held != null && held.Kind == ToolKind.Cup)
-                {
-                    var cup = held.GetComponent<CupItem>();
-                    if (cup != null && cup.IsFilled)
-                        return $"[E] Serve {cup.Quality} Chai";
-                }
-                return "Bring a Filled Chai Cup";
+                var held = PlayerInteractor.Instance?.ActiveHeld;
+                if (held is CupItem c && c.IsFilled)
+                    return $"[E] Serve {c.Quality} Chai";
+                if (held is ServingTray t && t.PlacedCups.Exists(x => x != null && x.IsFilled))
+                    return "[E] Serve Filled Cup from Tray";
+                return "Bring Filled Chai (Cup or Tray)";
             }
         }
 
@@ -78,7 +76,21 @@ namespace ChaiThela.Gameplay
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
             if (State != CustomerState.WaitingOrder || Order == null) return;
-            var held = interactor.HeldItem;
+            var held = interactor.ActiveHeld;
+
+            if (held is ServingTray tray)
+            {
+                var trayCup = tray.PopFilledCup();
+                if (trayCup == null)
+                {
+                    EconomyDomain.Instance?.RaiseToast("No filled cups on tray yet!", GamePalette.UiVermilion);
+                    return;
+                }
+                ServeCup(trayCup, null);
+                Destroy(trayCup.gameObject);
+                return;
+            }
+
             if (held == null || held.Kind != ToolKind.Cup)
             {
                 EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName}: \"{Order.RequestLine}\"", GamePalette.UiParchmentDark);
@@ -93,6 +105,12 @@ namespace ChaiThela.Gameplay
             }
 
             ServeCup(cup, interactor);
+        }
+
+        public void ForceFlee()
+        {
+            State = CustomerState.Leaving;
+            OnOrderClosed?.Invoke(this);
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor) { }
@@ -128,7 +146,8 @@ namespace ChaiThela.Gameplay
             }
 
             EconomyDomain.Instance?.RecordSale(pay, tip, $"{Order.CustomerName}");
-            interactor.ConsumeHeldItem();
+            if (interactor != null)
+                interactor.ConsumeActiveHeld();
 
             // Chance to drop a paper cup on the ground nearby for the broom loop!
             if (cup.Type == CupType.Paper && UnityEngine.Random.value < 0.42f)

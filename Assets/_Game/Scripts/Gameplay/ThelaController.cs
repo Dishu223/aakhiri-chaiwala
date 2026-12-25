@@ -42,11 +42,19 @@ namespace ChaiThela.Gameplay
         public List<Transform> Wheels = new List<Transform>();
 
         public ThelaPaintScheme CurrentPaint { get; private set; } = ThelaPaintScheme.ClassicRedTeak;
+        public bool MasterLightsOn { get; private set; } = true;
 
         private readonly Dictionary<CosmeticToggle, bool> _cosmetics = new Dictionary<CosmeticToggle, bool>();
         private Vector3 _lastPos;
 
         public event Action OnCosmeticsChanged;
+
+        public void SetMasterLights(bool on)
+        {
+            MasterLightsOn = on;
+            ApplyCosmetics();
+            OnCosmeticsChanged?.Invoke();
+        }
 
         private void Awake()
         {
@@ -118,8 +126,8 @@ namespace ChaiThela.Gameplay
         private void ApplyCosmetics()
         {
             if (SlotAwning != null) SlotAwning.SetActive(IsCosmeticOn(CosmeticToggle.Awning));
-            if (SlotWarmBulbs != null) SlotWarmBulbs.SetActive(IsCosmeticOn(CosmeticToggle.WarmBulbs));
-            if (SlotDiwaliJhalar != null) SlotDiwaliJhalar.SetActive(IsCosmeticOn(CosmeticToggle.DiwaliJhalar));
+            if (SlotWarmBulbs != null) SlotWarmBulbs.SetActive(MasterLightsOn && IsCosmeticOn(CosmeticToggle.WarmBulbs));
+            if (SlotDiwaliJhalar != null) SlotDiwaliJhalar.SetActive(MasterLightsOn && IsCosmeticOn(CosmeticToggle.DiwaliJhalar));
             if (SlotMarigoldGarland != null) SlotMarigoldGarland.SetActive(IsCosmeticOn(CosmeticToggle.MarigoldGarland));
             if (SlotSignboard != null) SlotSignboard.SetActive(IsCosmeticOn(CosmeticToggle.Signboard));
             if (SlotGlassShowcase != null) SlotGlassShowcase.SetActive(IsCosmeticOn(CosmeticToggle.GlassShowcase));
@@ -160,14 +168,17 @@ namespace ChaiThela.Gameplay
 
         private void Update()
         {
-            bool lightsActive = IsCosmeticOn(CosmeticToggle.WarmBulbs) || IsCosmeticOn(CosmeticToggle.DiwaliJhalar);
-            bool isDuskOrNight = World.TimeCycleController.Instance != null && World.TimeCycleController.Instance.Hours >= 16.5f || (World.TimeCycleController.Instance?.IsNight ?? false);
-            float intensity = (lightsActive && isDuskOrNight) ? (IsCosmeticOn(CosmeticToggle.DiwaliJhalar) ? 2.6f : 1.8f) : (lightsActive ? 0.5f : 0f);
+            bool lightsActive = MasterLightsOn && (IsCosmeticOn(CosmeticToggle.WarmBulbs) || IsCosmeticOn(CosmeticToggle.DiwaliJhalar));
+            bool isDuskOrNight = World.TimeCycleController.Instance != null && (World.TimeCycleController.Instance.Hours >= 16.5f || World.TimeCycleController.Instance.IsNight);
+            float intensity = (lightsActive && isDuskOrNight) ? (IsCosmeticOn(CosmeticToggle.DiwaliJhalar) ? 1.35f : 0.95f) : (lightsActive ? 0.35f : 0f);
 
             for (int i = 0; i < StallLights.Count; i++)
             {
                 if (StallLights[i] != null)
-                    StallLights[i].intensity = intensity * (0.94f + Mathf.Sin(Time.time * 4f + i) * 0.06f);
+                {
+                    StallLights[i].enabled = lightsActive;
+                    StallLights[i].intensity = intensity * (0.95f + Mathf.Sin(Time.time * 4f + i) * 0.05f);
+                }
             }
         }
     }
