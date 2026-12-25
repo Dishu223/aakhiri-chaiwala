@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using ChaiThela.Core;
 using ChaiThela.Domain;
@@ -5,47 +6,158 @@ using ChaiThela.Audio;
 
 namespace ChaiThela.Gameplay
 {
+    /// <summary>
+    /// Cup stack dispenser whose visible cup count mirrors ACTUAL EconomyDomain stock in real time
+    /// (0 stock = 0 cups shown on the thela!).
+    /// [E] = pick up 1 cup · Tap [R] = whole stack (up to 6) · Hold [R] = choose exact count!
+    /// </summary>
     public class CupStackDispenser : MonoBehaviour, IInteractable
     {
         public CupType Type = CupType.Kulhad;
         public string DisplayName = "Kulhad Stack";
+        public int MaxVisibleStack = 8;
+
+        private readonly List<GameObject> _visualCups = new List<GameObject>();
+        private Mesh _cupMesh;
+        private Material _cupMat;
+
+        private void Awake()
+        {
+            _cupMesh = Type == CupType.Kulhad ? ProceduralMeshFactory.CreateKulhadMesh()
+                     : Type == CupType.CuttingGlass ? ProceduralMeshFactory.CreateCuttingGlassMesh()
+                     : ProceduralMeshFactory.CreatePaperCupMesh();
+            Color col = Type == CupType.Kulhad ? GamePalette.TerracottaCup
+                      : Type == CupType.CuttingGlass ? GamePalette.GlassTint
+                      : GamePalette.UiParchment;
+            _cupMat = GamePalette.MakeToon($"Mat_Disp_{Type}", col, 0.25f, Type == CupType.CuttingGlass ? 0.45f : 0.08f, 0.0025f);
+        }
+
+        private void Start()
+        {
+            if (EconomyDomain.Instance != null)
+                EconomyDomain.Instance.OnEconomyChanged += RefreshVisualStock;
+            RefreshVisualStock();
+        }
+
+        private void OnDestroy()
+        {
+            if (EconomyDomain.Instance != null)
+                EconomyDomain.Instance.OnEconomyChanged -= RefreshVisualStock;
+        }
+
+        public void RefreshVisualStock()
+        {
+            // Clear existing children created dynamically (leave non-visual components intact)
+            for (int i = _visualCups.Count - 1; i >= 0; i--)
+                if (_visualCups[i] != null) Destroy(_visualCups[i]);
+            _visualCups.Clear();
+
+            // Also remove static pre-baked Stack_* placeholders if present so stock count is 100% honest!
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = transform.GetChild(i);
+                if (ch.name.StartsWith("Stack_"))
+                    Destroy(ch.gameObject);
+            }
+
+            int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
+            int visCount = Mathf.Clamp(stock, 0, MaxVisibleStack);
+            for (int i = 0; i < visCount; i++)
+            {
+                var c = ProceduralMeshFactory.MakePart($"Stack_{i}", _cupMesh, _cupMat, transform,
+                    new Vector3(0, i * 0.036f, 0), Vector3.zero, Vector3.one);
+                _visualCups.Add(c);
+            }
+
+            var bc = GetComponent<BoxCollider>();
+            if (bc != null)
+            {
+                float h = visCount == 0 ? 0.08f : (0.09f + (visCount - 1) * 0.036f);
+                bc.size = new Vector3(0.12f, h, 0.12f);
+                bc.center = new Vector3(0f, h * 0.5f, 0f);
+            }
+        }
 
         public string PromptTitle
         {
             get
             {
                 int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
-                return $"{DisplayName} ({stock})";
+                return stock > 0 ? $"{DisplayName} ({stock} left)" : $"{DisplayName} (EMPTY)";
             }
         }
 
-        public string PromptAction => $"[E] Grab / Stack {Type}";
-
-        public bool CanInteract(PlayerInteractor interactor)
+        public string PromptAction
         {
-            // Allow grabbing if hand is free OR matching empty cup stack < 6!
-            for (int h = 0; h < 2; h++)
+            get
             {
-                var item = interactor.GetHand(h);
-                if (item == null) return true;
-                if (item is CupItem c && !c.IsFilled && c.Type == Type && c.StackCount < 6) return true;
+                int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
+                if (stock <= 0) return "Order more via Phone [Tab]";
+                return "[E] Take 1  ·  [R] Stack (Hold [R]: Pick #)";
             }
-            return false;
         }
+
+        public bool CanInteract(PlayerInteractor interactor) => true;
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            if (EconomyDomain.Instance != null && EconomyDomain.Instance.GetCupStock(Type) <= 0)
+            TakeAmount(interactor, 1);
+        }
+
+        public void OnSecondaryInteract(PlayerInteractor interactor) { }
+
+        public int GetMaxTakeable(PlayerInteractor interactor)
+        {
+            int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
+            if (stock <= 0) return 0;
+
+            for (int h = 0; h < 2; h++)
             {
-                EconomyDomain.Instance.RaiseToast($"Out of {Type} cups! Order on Phone [Tab] or Storage [I]", GamePalette.UiVermilion);
+                var item = interactor.GetHand(h);
+                if (item is CupItem c && !c.IsFilled && c.Type == Type && c.StackCount < 6)
+                    return Mathf.Min(stock, 6 - c.StackCount);
+            }
+            if (interactor.FindFreeHand() != -1)
+                return Mathf.Min(stock, 6);
+            return 0;
+        }
+
+        public void TakeAmount(PlayerInteractor interactor, int requested)
+        {
+            int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
+            if (stock <= 0)
+            {
+                EconomyDomain.Instance?.RaiseToast($"Out of {Type} cups! Order on Phone [Tab]", GamePalette.UiVermilion);
                 return;
             }
-            if (EconomyDomain.Instance != null)
-                EconomyDomain.Instance.AddCups(Type, -1);
+            int maxCanTake = GetMaxTakeable(interactor);
+            if (maxCanTake <= 0)
+            {
+                EconomyDomain.Instance?.RaiseToast("Hands full! Place an item [Q] first.", GamePalette.UiVermilion);
+                return;
+            }
+
+            int take = Mathf.Clamp(requested, 1, maxCanTake);
+            EconomyDomain.Instance?.AddCups(Type, -take);
+
+            // Stack onto existing matching hand stack if present
+            for (int h = 0; h < 2; h++)
+            {
+                var existing = interactor.GetHand(h) as CupItem;
+                if (existing != null && !existing.IsFilled && existing.Type == Type && existing.StackCount < 6)
+                {
+                    existing.AddToStack(take);
+                    ProceduralAudioBank.Instance?.PlayClink();
+                    EconomyDomain.Instance?.RaiseToast($"Picked {take} {Type} cup{(take > 1 ? "s" : "")} (×{existing.StackCount})", GamePalette.UiSage);
+                    return;
+                }
+            }
 
             var cupItem = SpawnSingleCup(Type);
+            if (take > 1) cupItem.AddToStack(take - 1);
             interactor.Grab(cupItem);
             ProceduralAudioBank.Instance?.PlayClink();
+            EconomyDomain.Instance?.RaiseToast($"Picked {take} {Type} cup{(take > 1 ? "s" : "")}", GamePalette.UiSage);
         }
 
         public static CupItem SpawnSingleCup(CupType type)
@@ -85,7 +197,5 @@ namespace ChaiThela.Gameplay
             cupItem.HeldLocalRot = Vector3.zero;
             return cupItem;
         }
-
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
     }
 }

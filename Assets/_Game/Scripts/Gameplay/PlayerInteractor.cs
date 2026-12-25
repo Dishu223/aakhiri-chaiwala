@@ -10,13 +10,11 @@ namespace ChaiThela.Gameplay
 {
     /// <summary>
     /// Dual-hand first-person interaction controller:
-    /// - Smart close-range ray + SphereCast (never fails when nose-to-counter!)
-    /// - Warm marigold AimHighlighter outline on targeted interactable
-    /// - Left & Right hands ([1]/[2] or Scroll to switch active hand!)
-    /// - Stack up to 6 empty cups per hand; strictly 1 filled cup per hand!
-    /// - Free drop-anywhere placement with live preview ghost ([Q] / [RMB]) onto thela, trays, tables, or floor!
-    /// - Broom/stick swing attack animation ([LMB]) with hit detection & NPC white flash + flee!
-    /// - [M] quick Move-Thela toggle near cart!
+    /// - ONLY [E] button for world interaction! (LMB stays strictly for Broom swing, Water spray & Timing bar!)
+    /// - Real mesh placement hologram preview (NOT a cube!) with in-place rotation ([Z]/[X] or Ctrl+Scroll)
+    ///   and live overlap check (green = clear, red = blocked — can NEVER place inside another item!)
+    /// - [R] picks up whole cup stack; holding [R] opens the exact Stack Quantity Picker UI!
+    /// - [Q] / [RMB] places held item at preview; [G] tosses; [M] pushes thela!
     /// </summary>
     public class PlayerInteractor : MonoBehaviour
     {
@@ -31,7 +29,7 @@ namespace ChaiThela.Gameplay
         private readonly GrabbableItem[] _hands = new GrabbableItem[2];
 
         public GrabbableItem ActiveHeld => _hands[ActiveHand];
-        public GrabbableItem HeldItem => _hands[ActiveHand]; // backwards compat
+        public GrabbableItem HeldItem => _hands[ActiveHand];
         public GrabbableItem GetHand(int idx) => (idx >= 0 && idx < 2) ? _hands[idx] : null;
 
         public IInteractable CurrentTarget { get; private set; }
@@ -46,39 +44,41 @@ namespace ChaiThela.Gameplay
         public event Action<CustomerAgent> OnAimedCustomerChanged;
 
         private ThelaController _pushedThela;
-        private GameObject _placementGhost;
-        private Renderer _ghostRenderer;
+
+        // Real-mesh placement preview hologram!
+        private GameObject _ghostRoot;
+        private GrabbableItem _ghostSourceItem;
+        private readonly List<Renderer> _ghostRenderers = new List<Renderer>();
         private Material _ghostMatValid;
+        private Material _ghostMatBlocked;
         private Vector3 _lastValidPlacePos;
         private Quaternion _lastValidPlaceRot;
         private Transform _lastPlaceSurface;
         private bool _hasValidPlacement;
+        private bool _placementBlocked;
+        private float _placeYawOffset;
 
+        // Hold [R] stack picker timer
+        private float _rHoldTimer;
+        private bool _rMenuOpened;
+
+        // Broom swing animation
         private float _swingTimer;
         private Vector3 _swingBasePos;
         private Vector3 _swingBaseRot;
         private GrabbableItem _swingItem;
 
         private Collider _playerCol;
-        private readonly RaycastHit[] _hitBuf = new RaycastHit[16];
+        private readonly RaycastHit[] _hitBuf = new RaycastHit[24];
+        private readonly Collider[] _overlapBuf = new Collider[16];
 
         private void Awake()
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             _playerCol = GetComponent<Collider>();
-            CreateGhost();
-        }
-
-        private void CreateGhost()
-        {
-            _placementGhost = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _placementGhost.name = "PlacementGhost";
-            Destroy(_placementGhost.GetComponent<Collider>());
-            _ghostRenderer = _placementGhost.GetComponent<Renderer>();
-            _ghostMatValid = GamePalette.MakeLitTransparent("Mat_PlacementGhost", new Color(0.28f, 0.85f, 0.48f, 0.45f));
-            _ghostRenderer.sharedMaterial = _ghostMatValid;
-            _placementGhost.SetActive(false);
+            _ghostMatValid = GamePalette.MakeLitTransparent("Mat_GhostValid", new Color(0.28f, 0.88f, 0.50f, 0.42f));
+            _ghostMatBlocked = GamePalette.MakeLitTransparent("Mat_GhostBlocked", new Color(0.92f, 0.28f, 0.24f, 0.48f));
         }
 
         public int FindFreeHand()
@@ -92,7 +92,6 @@ namespace ChaiThela.Gameplay
         public bool CanGrabItem(GrabbableItem item)
         {
             if (item == null) return false;
-            // Can stack empty cup onto matching empty cup in active or other hand!
             if (item.IsStackableEmptyCup && item is CupItem incoming && !incoming.IsFilled)
             {
                 for (int h = 0; h < 2; h++)
@@ -108,7 +107,6 @@ namespace ChaiThela.Gameplay
         {
             if (item == null) return;
 
-            // Stack empty cups onto matching hand stack (up to 6!)
             if (item.IsStackableEmptyCup && item is CupItem incoming && !incoming.IsFilled)
             {
                 for (int h = 0; h < 2; h++)
@@ -132,6 +130,7 @@ namespace ChaiThela.Gameplay
             }
             ActiveHand = slot;
             _hands[slot] = item;
+            _placeYawOffset = 0f;
             item.OnGrabbed(HoldPoint != null ? HoldPoint : RayOrigin, slot);
             NotifyHands();
         }
@@ -141,6 +140,7 @@ namespace ChaiThela.Gameplay
             var cur = _hands[ActiveHand];
             if (cur == null) return;
             _hands[ActiveHand] = null;
+            ClearGhost();
             NotifyHands();
             Destroy(cur.gameObject);
         }
@@ -152,12 +152,14 @@ namespace ChaiThela.Gameplay
             var cur = _hands[ActiveHand];
             if (cur == null) return null;
             _hands[ActiveHand] = null;
+            ClearGhost();
             NotifyHands();
             return cur;
         }
 
         private void NotifyHands()
         {
+            ClearGhost();
             OnHeldChanged?.Invoke(_hands[ActiveHand]);
             OnHandsChanged?.Invoke();
         }
@@ -172,12 +174,16 @@ namespace ChaiThela.Gameplay
                 EconomyDomain.Instance?.RaiseToast("Aim at the Thela deck, table, or floor to place!", GamePalette.UiParchmentDark);
                 return;
             }
+            if (_placementBlocked)
+            {
+                EconomyDomain.Instance?.RaiseToast("Blocked by another object! Move or rotate [Z/X].", GamePalette.UiVermilion);
+                return;
+            }
 
-            // If placing a cup stack onto a surface, pop 1 cup OR drop whole stack
             _hands[ActiveHand] = null;
+            ClearGhost();
             NotifyHands();
 
-            // Parent to thela if placed on thela so pushing the cart carries it cleanly!
             Transform newParent = null;
             if (_lastPlaceSurface != null)
             {
@@ -195,6 +201,7 @@ namespace ChaiThela.Gameplay
             var item = _hands[ActiveHand];
             if (item == null) return;
             _hands[ActiveHand] = null;
+            ClearGhost();
             NotifyHands();
 
             Vector3 dropPos = RayOrigin.position + RayOrigin.forward * 0.9f;
@@ -227,7 +234,7 @@ namespace ChaiThela.Gameplay
                 SetPrompt("", "");
                 AimHighlighter.Instance?.Clear();
                 UpdateAimedCustomer(null);
-                _placementGhost.SetActive(false);
+                if (_ghostRoot != null) _ghostRoot.SetActive(false);
                 return;
             }
 
@@ -235,13 +242,22 @@ namespace ChaiThela.Gameplay
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
 
-            // Update broom/stick swing animation
             UpdateSwingAnim();
 
-            // Hand switching: [1], [2], or Scroll wheel
+            // Hand switching: [1], [2], or Scroll (when Ctrl NOT held)
+            bool ctrlHeld = kb.leftCtrlKey.isPressed;
             if (kb.digit1Key.wasPressedThisFrame) { ActiveHand = 0; NotifyHands(); }
             else if (kb.digit2Key.wasPressedThisFrame) { ActiveHand = 1; NotifyHands(); }
-            else if (Mathf.Abs(mouse.scroll.ReadValue().y) > 0.1f) { ActiveHand = 1 - ActiveHand; NotifyHands(); }
+            else if (!ctrlHeld && Mathf.Abs(mouse.scroll.ReadValue().y) > 0.1f) { ActiveHand = 1 - ActiveHand; NotifyHands(); }
+
+            // In-place placement rotation ([Z] / [X] or Ctrl + Scroll!)
+            if (ActiveHeld != null)
+            {
+                if (kb.zKey.isPressed) _placeYawOffset -= 95f * Time.deltaTime;
+                if (kb.xKey.isPressed) _placeYawOffset += 95f * Time.deltaTime;
+                if (ctrlHeld && Mathf.Abs(mouse.scroll.ReadValue().y) > 0.1f)
+                    _placeYawOffset += Mathf.Sign(mouse.scroll.ReadValue().y) * 15f;
+            }
 
             // [M] quick Push/Park Thela convenience!
             if (kb.mKey.wasPressedThisFrame && ThelaController.Instance != null)
@@ -250,25 +266,23 @@ namespace ChaiThela.Gameplay
                     TogglePushThela(ThelaController.Instance);
             }
 
-            // Active push-cart steering
             if (_pushedThela != null)
             {
                 _pushedThela.DriveFromPlayer(PlayerController.Instance.transform);
                 SetPrompt("Pushing Thela", "[E] or [M] Park Cart Here");
                 AimHighlighter.Instance?.Clear();
-                if (kb.eKey.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame)
+                if (_ghostRoot != null) _ghostRoot.SetActive(false);
+                if (kb.eKey.wasPressedThisFrame)
                     TogglePushThela(_pushedThela);
                 return;
             }
 
-            // Smart close-range interaction detection (Ray + SphereCast fallback!)
             DetectInteractable(out IInteractable bestTarget, out GameObject bestRoot, out CustomerAgent hitCust);
             CurrentTarget = bestTarget;
             AimHighlighter.Instance?.SetHighlighted(bestRoot);
             UpdateAimedCustomer(hitCust);
 
-            // Free placement preview for ANY held item!
-            UpdatePlacementGhost();
+            UpdateRealMeshGhost();
 
             if (CurrentTarget != null)
             {
@@ -281,7 +295,7 @@ namespace ChaiThela.Gameplay
                 else if (ActiveHeld.Kind == ToolKind.WaterPipe)
                     SetPrompt(ActiveHeld.PromptTitle, "[Hold LMB] Spray Clean  ·  [Q] Place");
                 else if (_hasValidPlacement)
-                    SetPrompt(ActiveHeld.PromptTitle, "[Q] / [RMB] Place Here  ·  [G] Toss");
+                    SetPrompt(ActiveHeld.PromptTitle, _placementBlocked ? "BLOCKED · Rotate [Z/X] or Aim Elsewhere" : "[Q] Place Here  ·  [Z/X] Rotate  ·  [G] Toss");
                 else
                     SetPrompt(ActiveHeld.PromptTitle, "[1/2] Switch Hand  ·  [G] Toss");
             }
@@ -290,47 +304,64 @@ namespace ChaiThela.Gameplay
                 SetPrompt("", "");
             }
 
-            // Primary Interact ([E] or [LMB])
-            if (kb.eKey.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame)
+            // === ONLY [E] FOR INTERACTION! ===
+            if (kb.eKey.wasPressedThisFrame && CurrentTarget != null)
             {
-                if (CurrentTarget != null)
-                {
-                    CurrentTarget.OnPrimaryInteract(this);
-                }
-                else if (ActiveHeld != null && ActiveHeld.Kind == ToolKind.Broom)
-                {
-                    PerformBroomSwing();
-                }
+                CurrentTarget.OnPrimaryInteract(this);
             }
 
-            // Water pipe continuous spray
+            // [R] tap = take whole cup stack · Hold [R] = open exact quantity picker!
+            if (CurrentTarget is CupStackDispenser disp)
+            {
+                if (kb.rKey.isPressed)
+                {
+                    _rHoldTimer += Time.deltaTime;
+                    if (!_rMenuOpened && _rHoldTimer >= 0.36f)
+                    {
+                        _rMenuOpened = true;
+                        UI.PrototypeUIController.Instance?.OpenStackPicker(disp);
+                    }
+                }
+                else if (kb.rKey.wasReleasedThisFrame)
+                {
+                    if (!_rMenuOpened)
+                    {
+                        int maxTake = disp.GetMaxTakeable(this);
+                        if (maxTake > 0) disp.TakeAmount(this, maxTake);
+                    }
+                    _rHoldTimer = 0f;
+                    _rMenuOpened = false;
+                }
+            }
+            else
+            {
+                _rHoldTimer = 0f;
+                _rMenuOpened = false;
+            }
+
+            // Left-Click reserved strictly for TOOL ACTIONS (Broom swing & Water spray)!
+            if (mouse.leftButton.wasPressedThisFrame && ActiveHeld != null && ActiveHeld.Kind == ToolKind.Broom)
+            {
+                PerformBroomSwing();
+            }
             if (ActiveHeld != null && ActiveHeld.Kind == ToolKind.WaterPipe && mouse.leftButton.isPressed)
             {
                 CleaningSystem.Instance?.SprayWater(RayOrigin.position, RayOrigin.forward);
             }
 
-            // Free placement at preview ([Q], [RMB], or [F])
-            if (kb.qKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)
+            // Free placement at preview ([Q] or [F]) / Secondary take-cup ([RMB] on tray/patila)
+            if (kb.qKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)
             {
-                if ((mouse.rightButton.wasPressedThisFrame || kb.fKey.wasPressedThisFrame) && CurrentTarget != null && (ActiveHeld == null || !ActiveHeld.PlaceableOnFloor))
-                {
-                    CurrentTarget.OnSecondaryInteract(this);
-                }
-                else if (ActiveHeld != null)
-                {
-                    PlaceActiveAtPreview();
-                }
-                else if (CurrentTarget != null)
-                {
-                    CurrentTarget.OnSecondaryInteract(this);
-                }
+                if (ActiveHeld != null) PlaceActiveAtPreview();
+                else if (CurrentTarget != null) CurrentTarget.OnSecondaryInteract(this);
+            }
+            else if (mouse.rightButton.wasPressedThisFrame && CurrentTarget != null)
+            {
+                CurrentTarget.OnSecondaryInteract(this);
             }
 
-            // Physics Toss ([G])
             if (kb.gKey.wasPressedThisFrame && ActiveHeld != null)
-            {
                 ReleaseHeldThrow();
-            }
         }
 
         private void PerformBroomSwing()
@@ -346,18 +377,13 @@ namespace ChaiThela.Gameplay
                 _swingTimer = 0.28f;
             }
 
-            // Attack hit detection on any NPC or Customer within reach!
             int count = Physics.SphereCastNonAlloc(RayOrigin.position, 0.45f, RayOrigin.forward, _hitBuf, 3.0f, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 var h = _hitBuf[i];
                 if (h.collider == _playerCol || h.collider.transform.IsChildOf(transform)) continue;
                 var react = h.collider.GetComponentInParent<NpcHitReaction>();
-                if (react != null)
-                {
-                    react.TakeHit(transform.position);
-                    break;
-                }
+                if (react != null) { react.TakeHit(transform.position); break; }
             }
         }
 
@@ -365,11 +391,7 @@ namespace ChaiThela.Gameplay
         {
             if (_swingTimer <= 0f) return;
             _swingTimer -= Time.deltaTime;
-            if (_swingItem == null || !_swingItem.IsHeld)
-            {
-                _swingTimer = 0f;
-                return;
-            }
+            if (_swingItem == null || !_swingItem.IsHeld) { _swingTimer = 0f; return; }
             float t = 1f - Mathf.Clamp01(_swingTimer / 0.28f);
             float swing = Mathf.Sin(t * Mathf.PI);
             _swingItem.transform.localPosition = _swingBasePos + new Vector3(-swing * 0.28f, swing * 0.08f, swing * 0.18f);
@@ -387,43 +409,37 @@ namespace ChaiThela.Gameplay
             bestRoot = null;
             hitCustomer = null;
 
-            // Pull ray origin 0.25m back along camera forward so standing nose-to-counter NEVER starts inside a dabba collider!
             Vector3 start = RayOrigin.position - RayOrigin.forward * 0.22f;
             float range = InteractRange + 0.22f;
 
-            // Pass 1: Crisp center ray preferring small/specific interactables over giant table bodies
             int hitCount = Physics.RaycastNonAlloc(start, RayOrigin.forward, _hitBuf, range, ~0, QueryTriggerInteraction.Ignore);
             float bestDist = float.MaxValue;
             for (int i = 0; i < hitCount; i++)
             {
                 var col = _hitBuf[i].collider;
-                if (col == _playerCol || col.transform.IsChildOf(transform)) continue;
+                if (ShouldIgnoreCollider(col)) continue;
 
                 var cust = col.GetComponentInParent<CustomerAgent>();
                 if (cust != null && hitCustomer == null && cust.Order != null)
                     hitCustomer = cust;
 
                 var inter = col.GetComponentInParent<IInteractable>();
-                if (inter != null && inter.CanInteract(this))
+                if (inter != null && inter.CanInteract(this) && _hitBuf[i].distance < bestDist)
                 {
-                    if (_hitBuf[i].distance < bestDist)
-                    {
-                        bestDist = _hitBuf[i].distance;
-                        best = inter;
-                        bestRoot = ((Component)inter).gameObject;
-                    }
+                    bestDist = _hitBuf[i].distance;
+                    best = inter;
+                    bestRoot = ((Component)inter).gameObject;
                 }
             }
 
             if (best != null) return;
 
-            // Pass 2: Generous SphereCast fallback so thin spoons, knobs, and dabbe feel effortless!
             hitCount = Physics.SphereCastNonAlloc(start, 0.08f, RayOrigin.forward, _hitBuf, range, ~0, QueryTriggerInteraction.Ignore);
             bestDist = float.MaxValue;
             for (int i = 0; i < hitCount; i++)
             {
                 var col = _hitBuf[i].collider;
-                if (col == _playerCol || col.transform.IsChildOf(transform)) continue;
+                if (ShouldIgnoreCollider(col)) continue;
 
                 var inter = col.GetComponentInParent<IInteractable>();
                 if (inter != null && inter.CanInteract(this) && _hitBuf[i].distance < bestDist)
@@ -435,13 +451,62 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        private void UpdatePlacementGhost()
+        private bool ShouldIgnoreCollider(Collider col)
+        {
+            if (col == null || col == _playerCol || col.transform.IsChildOf(transform)) return true;
+            var g = col.GetComponentInParent<GrabbableItem>();
+            if (g != null && g.IsHeld) return true;
+            return false;
+        }
+
+        private void ClearGhost()
+        {
+            if (_ghostRoot != null) Destroy(_ghostRoot);
+            _ghostRoot = null;
+            _ghostSourceItem = null;
+            _ghostRenderers.Clear();
+        }
+
+        private void EnsureGhostClonedFor(GrabbableItem item)
+        {
+            if (_ghostRoot != null && _ghostSourceItem == item) return;
+            ClearGhost();
+            _ghostSourceItem = item;
+
+            _ghostRoot = new GameObject("RealObjectPlacementGhost");
+            var mfs = item.GetComponentsInChildren<MeshFilter>(false);
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf.sharedMesh == null) continue;
+                var part = new GameObject($"GP_{i}");
+                part.transform.SetParent(_ghostRoot.transform, false);
+                part.transform.localPosition = item.transform.InverseTransformPoint(mf.transform.position);
+                part.transform.localRotation = Quaternion.Inverse(item.transform.rotation) * mf.transform.rotation;
+                part.transform.localScale = mf.transform.lossyScale;
+                // Normalize against held item's own lossyScale
+                Vector3 ls = item.transform.lossyScale;
+                part.transform.localScale = new Vector3(
+                    ls.x != 0 ? mf.transform.lossyScale.x / ls.x : 1f,
+                    ls.y != 0 ? mf.transform.lossyScale.y / ls.y : 1f,
+                    ls.z != 0 ? mf.transform.lossyScale.z / ls.z : 1f);
+                var gmf = part.AddComponent<MeshFilter>();
+                gmf.sharedMesh = mf.sharedMesh;
+                var gmr = part.AddComponent<MeshRenderer>();
+                gmr.sharedMaterial = _ghostMatValid;
+                gmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _ghostRenderers.Add(gmr);
+            }
+        }
+
+        private void UpdateRealMeshGhost()
         {
             var item = _hands[ActiveHand];
             if (item == null || item.Kind == ToolKind.RawSpice)
             {
-                _placementGhost.SetActive(false);
+                if (_ghostRoot != null) _ghostRoot.SetActive(false);
                 _hasValidPlacement = false;
+                _placementBlocked = false;
                 return;
             }
 
@@ -453,8 +518,8 @@ namespace ChaiThela.Gameplay
             for (int i = 0; i < hits; i++)
             {
                 var h = _hitBuf[i];
-                if (h.collider == _playerCol || h.collider.transform.IsChildOf(transform)) continue;
-                if (h.normal.y < 0.72f) continue; // upward-facing surface only!
+                if (ShouldIgnoreCollider(h.collider)) continue;
+                if (h.normal.y < 0.72f) continue;
                 if (h.distance < closest)
                 {
                     closest = h.distance;
@@ -463,27 +528,48 @@ namespace ChaiThela.Gameplay
                 }
             }
 
-            if (found)
+            if (!found)
             {
-                Vector3 ghostSize = item.Kind == ToolKind.Tray ? new Vector3(0.42f, 0.04f, 0.30f)
-                                  : item.Kind == ToolKind.Cup ? new Vector3(0.09f, 0.10f, 0.09f)
-                                  : item.Kind == ToolKind.Furniture ? (item.DisplayName.Contains("Table") ? new Vector3(0.76f, 0.56f, 0.76f) : new Vector3(0.36f, 0.43f, 0.36f))
-                                  : new Vector3(0.18f, 0.18f, 0.18f);
-
-                _lastPlaceSurface = validHit.collider.transform;
-                _lastValidPlacePos = validHit.point;
-                _lastValidPlaceRot = Quaternion.Euler(0f, PlayerController.Instance.transform.eulerAngles.y, 0f);
-                _placementGhost.transform.position = _lastValidPlacePos + Vector3.up * (ghostSize.y * 0.5f);
-                _placementGhost.transform.rotation = _lastValidPlaceRot;
-                _placementGhost.transform.localScale = ghostSize;
-                _placementGhost.SetActive(true);
-                _hasValidPlacement = true;
-            }
-            else
-            {
-                _placementGhost.SetActive(false);
+                if (_ghostRoot != null) _ghostRoot.SetActive(false);
                 _hasValidPlacement = false;
+                _placementBlocked = false;
+                return;
             }
+
+            EnsureGhostClonedFor(item);
+            _lastPlaceSurface = validHit.collider.transform;
+            _lastValidPlacePos = validHit.point + Vector3.up * 0.004f;
+            _lastValidPlaceRot = Quaternion.Euler(0f, PlayerController.Instance.transform.eulerAngles.y + _placeYawOffset, 0f);
+            _ghostRoot.transform.position = _lastValidPlacePos;
+            _ghostRoot.transform.rotation = _lastValidPlaceRot;
+            _ghostRoot.SetActive(true);
+            _hasValidPlacement = true;
+
+            // Check overlap against other solid items (prevent placing inside another prop/dabba/wall!)
+            Vector3 halfExt = GetItemHalfExtents(item) * 0.85f;
+            Vector3 checkCenter = _lastValidPlacePos + Vector3.up * (halfExt.y + 0.03f);
+            int overlapCount = Physics.OverlapBoxNonAlloc(checkCenter, halfExt, _overlapBuf, _lastValidPlaceRot, ~0, QueryTriggerInteraction.Ignore);
+            bool blocked = false;
+            for (int i = 0; i < overlapCount; i++)
+            {
+                var c = _overlapBuf[i];
+                if (ShouldIgnoreCollider(c)) continue;
+                if (c == validHit.collider) continue;
+                if (c.gameObject.name.Contains("Floor") || c.gameObject.name.Contains("Ground") || c.gameObject.name.Contains("Sidewalk") || c.gameObject.name.Contains("SteelDeck")) continue;
+                blocked = true;
+                break;
+            }
+            _placementBlocked = blocked;
+            var mat = blocked ? _ghostMatBlocked : _ghostMatValid;
+            for (int i = 0; i < _ghostRenderers.Count; i++)
+                if (_ghostRenderers[i] != null) _ghostRenderers[i].sharedMaterial = mat;
+        }
+
+        private Vector3 GetItemHalfExtents(GrabbableItem item)
+        {
+            var bc = item.GetComponent<BoxCollider>();
+            if (bc != null) return bc.size * 0.5f;
+            return new Vector3(0.10f, 0.10f, 0.10f);
         }
 
         private void UpdateAimedCustomer(CustomerAgent cust)

@@ -24,8 +24,12 @@ namespace ChaiThela.Gameplay
         private NavMeshAgent _agent;
         private Vector3 _waitSpot;
         private Vector3 _exitSpot;
+        private Vector3 _localOffsetFromStall;
+        private Vector3 _lastStallPos;
         private float _walkBob;
         private Transform _visualRoot;
+        private SeatSpot _claimedSeat;
+        private bool _isSeated;
 
         public string PromptTitle
         {
@@ -57,9 +61,26 @@ namespace ChaiThela.Gameplay
             _exitSpot = exitSpot;
             _visualRoot = visualRoot;
 
+            if (ThelaController.Instance != null)
+            {
+                _localOffsetFromStall = ThelaController.Instance.transform.InverseTransformPoint(waitSpot);
+                _lastStallPos = ThelaController.Instance.transform.position;
+            }
+
+            // Try claiming a nearby stool/chair so customers sit naturally!
+            if (ThelaController.Instance != null)
+            {
+                var seat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 5.2f);
+                if (seat != null && seat.TryClaim(this))
+                {
+                    _claimedSeat = seat;
+                    _waitSpot = seat.transform.position;
+                }
+            }
+
             _agent = gameObject.GetComponent<NavMeshAgent>();
             if (_agent == null) _agent = gameObject.AddComponent<NavMeshAgent>();
-            _agent.speed = UnityEngine.Random.Range(1.45f, 1.95f);
+            _agent.speed = UnityEngine.Random.Range(1.55f, 2.05f);
             _agent.angularSpeed = 300f;
             _agent.radius = 0.34f;
             _agent.height = 1.72f;
@@ -107,13 +128,29 @@ namespace ChaiThela.Gameplay
             ServeCup(cup, interactor);
         }
 
+        public void OnSecondaryInteract(PlayerInteractor interactor) { }
+
         public void ForceFlee()
         {
+            ReleaseSeat();
             State = CustomerState.Leaving;
             OnOrderClosed?.Invoke(this);
         }
 
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
+        private void ReleaseSeat()
+        {
+            if (_claimedSeat != null)
+            {
+                _claimedSeat.Release(this);
+                _claimedSeat = null;
+            }
+            if (_isSeated)
+            {
+                _isSeated = false;
+                if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                if (_agent != null && _agent.isOnNavMesh) _agent.enabled = true;
+            }
+        }
 
         private void ServeCup(CupItem cup, PlayerInteractor interactor)
         {
@@ -149,7 +186,6 @@ namespace ChaiThela.Gameplay
             if (interactor != null)
                 interactor.ConsumeActiveHeld();
 
-            // Chance to drop a paper cup on the ground nearby for the broom loop!
             if (cup.Type == CupType.Paper && UnityEngine.Random.value < 0.42f)
             {
                 Vector3 dropPos = transform.position + new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), 0f, UnityEngine.Random.Range(-0.8f, 0.8f));
@@ -161,6 +197,7 @@ namespace ChaiThela.Gameplay
 
         private void LeaveStall()
         {
+            ReleaseSeat();
             State = CustomerState.Leaving;
             OnOrderClosed?.Invoke(this);
             if (_agent != null && _agent.isOnNavMesh)
@@ -170,13 +207,48 @@ namespace ChaiThela.Gameplay
             }
         }
 
+        private void OnDestroy() => ReleaseSeat();
+
         private void Update()
         {
-            // Expressive walk bob
-            bool moving = _agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.08f;
+            // FOLLOW MOVING THELA automatically!
+            if (ThelaController.Instance != null && (State == CustomerState.Approaching || State == CustomerState.WaitingOrder))
+            {
+                Vector3 stallPos = ThelaController.Instance.transform.position;
+                if (Vector3.Distance(stallPos, _lastStallPos) > 0.25f)
+                {
+                    _lastStallPos = stallPos;
+                    if (_claimedSeat != null)
+                    {
+                        float distFromStall = Vector3.Distance(_claimedSeat.transform.position, stallPos);
+                        if (distFromStall > 6.5f) ReleaseSeat();
+                    }
+
+                    if (_claimedSeat == null)
+                    {
+                        _waitSpot = ThelaController.Instance.transform.TransformPoint(_localOffsetFromStall);
+                        if (NavMesh.SamplePosition(_waitSpot, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                            _waitSpot = hit.position;
+                        if (_agent != null && _agent.isOnNavMesh)
+                        {
+                            _agent.isStopped = false;
+                            _agent.SetDestination(_waitSpot);
+                        }
+                        State = CustomerState.Approaching;
+                    }
+                }
+            }
+
+            // Walk bob / sit pose
+            bool moving = !_isSeated && _agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.08f;
             if (_visualRoot != null)
             {
-                if (moving)
+                if (_isSeated)
+                {
+                    _visualRoot.localPosition = new Vector3(0f, -0.24f + Mathf.Sin(Time.time * 2.1f) * 0.01f, 0f);
+                    _visualRoot.localEulerAngles = Vector3.zero;
+                }
+                else if (moving)
                 {
                     _walkBob += Time.deltaTime * 11f;
                     _visualRoot.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_walkBob)) * 0.045f, 0f);
@@ -184,7 +256,6 @@ namespace ChaiThela.Gameplay
                 }
                 else
                 {
-                    // Gentle idle breathe
                     _visualRoot.localPosition = new Vector3(0f, Mathf.Sin(Time.time * 2.2f) * 0.012f, 0f);
                     _visualRoot.localEulerAngles = Vector3.zero;
                 }
@@ -193,10 +264,18 @@ namespace ChaiThela.Gameplay
             if (State == CustomerState.Approaching)
             {
                 float d = Vector3.Distance(transform.position, _waitSpot);
-                if (d < 0.65f || (_agent != null && _agent.isOnNavMesh && !_agent.pathPending && _agent.remainingDistance < 0.45f))
+                if (d < 0.72f || (_agent != null && _agent.isOnNavMesh && !_agent.pathPending && _agent.remainingDistance < 0.45f))
                 {
                     State = CustomerState.WaitingOrder;
                     if (_agent != null && _agent.isOnNavMesh) _agent.isStopped = true;
+
+                    if (_claimedSeat != null)
+                    {
+                        transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);
+                        _isSeated = true;
+                        if (Order != null) Order.IsSeated = true;
+                    }
+
                     if (ThelaController.Instance != null)
                     {
                         Vector3 look = ThelaController.Instance.transform.position - transform.position;
