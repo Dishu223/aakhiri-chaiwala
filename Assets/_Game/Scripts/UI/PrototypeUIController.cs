@@ -615,6 +615,10 @@ namespace ChaiThela.UI
                 _reserveGrid = gridGo.transform;
             }
 
+            var advDoors = Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
+            if (advDoors != null && Vector3.Distance(advDoors.transform.position, PlayerController.Instance != null ? PlayerController.Instance.transform.position : advDoors.transform.position) < 6f)
+                advDoors.SetDoorsOpen(true);
+
             PopulateReserveGrid();
             _reservePanel.SetActive(true);
             RefreshCursor();
@@ -624,6 +628,8 @@ namespace ChaiThela.UI
         {
             _reserveOpen = false;
             if (_reservePanel != null) _reservePanel.SetActive(false);
+            var advDoors = Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
+            if (advDoors != null) advDoors.SetDoorsOpen(false);
             RefreshCursor();
         }
 

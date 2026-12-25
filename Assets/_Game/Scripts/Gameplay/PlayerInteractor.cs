@@ -191,9 +191,31 @@ namespace ChaiThela.Gameplay
             {
                 var thela = _lastPlaceSurface.GetComponentInParent<ThelaController>();
                 if (thela != null) newParent = thela.transform;
+                else
+                {
+                    var adv = _lastPlaceSurface.GetComponentInParent<ChaiThela.Advanced.AdvancedThelaController>();
+                    if (adv != null) newParent = _activeSnapAnchor != null ? _activeSnapAnchor.transform : adv.transform;
+                }
             }
 
             item.PlaceAt(_lastValidPlacePos, _lastValidPlaceRot, newParent, true);
+            if (_activeSnapAnchor != null)
+            {
+                var burnerStove = _activeSnapAnchor.GetComponentInParent<ChaiThela.Advanced.MultiBurnerStove>();
+                if (burnerStove != null)
+                {
+                    var patila = item.GetComponent<ChaiPatila>();
+                    for (int i = 0; i < burnerStove.BurnerCount; i++)
+                    {
+                        var bs = burnerStove.GetBurner(i);
+                        if (bs != null && bs.CookwareAnchor == _activeSnapAnchor.transform)
+                        {
+                            if (patila != null) patila.SetHeat(bs.IsOn);
+                            break;
+                        }
+                    }
+                }
+            }
             ProceduralAudioBank.Instance?.PlayClick();
             EconomyDomain.Instance?.RaiseToast($"Placed {item.DisplayName}", GamePalette.UiSage);
         }
@@ -263,11 +285,27 @@ namespace ChaiThela.Gameplay
                     _placeYawOffset += Mathf.Sign(mouse.scroll.ReadValue().y) * 15f;
             }
 
-            // [M] quick Push/Park Thela convenience!
-            if (kb.mKey.wasPressedThisFrame && ThelaController.Instance != null)
+            // [M] quick Push/Park ANY nearby Thela (Starter OR Advanced Flagship!)
+            if (kb.mKey.wasPressedThisFrame)
             {
-                if (_pushedThela != null || Vector3.Distance(transform.position, ThelaController.Instance.transform.position) < 4.5f)
-                    TogglePushThela(ThelaController.Instance);
+                var adv = FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
+                if (adv != null && adv.IsBeingPushed)
+                {
+                    adv.StopPush();
+                }
+                else if (_pushedThela != null)
+                {
+                    TogglePushThela(_pushedThela);
+                }
+                else
+                {
+                    float dStart = ThelaController.Instance != null ? Vector3.Distance(transform.position, ThelaController.Instance.transform.position) : 999f;
+                    float dAdv = adv != null ? Vector3.Distance(transform.position, adv.transform.position) : 999f;
+                    if (dAdv < dStart && dAdv < 5.8f)
+                        adv.TogglePush(PlayerController.Instance.transform);
+                    else if (dStart < 5.8f && ThelaController.Instance != null)
+                        TogglePushThela(ThelaController.Instance);
+                }
             }
 
             if (_pushedThela != null)
