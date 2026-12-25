@@ -65,6 +65,22 @@ namespace ChaiThela.Gameplay
 
         public override void OnPrimaryInteract(PlayerInteractor interactor)
         {
+            // Holding a filled Patila? Pour chai into an empty cup sitting on this tray!
+            var heldPatila = interactor.ActiveHeld != null ? interactor.ActiveHeld.GetComponent<ChaiPatila>() : null;
+            if (heldPatila != null && heldPatila.IsBrewComplete && heldPatila.ServingsRemaining > 0)
+            {
+                for (int i = 0; i < PlacedCups.Count; i++)
+                {
+                    if (PlacedCups[i] != null && !PlacedCups[i].IsFilled)
+                    {
+                        heldPatila.PourIntoCup(PlacedCups[i]);
+                        return;
+                    }
+                }
+                EconomyDomain.Instance?.RaiseToast("All cups on tray are already filled!", GamePalette.UiParchmentDark);
+                return;
+            }
+
             // Holding a cup? Snap it right onto the tray!
             if (interactor.ActiveHeld is CupItem cup && PlacedCups.Count < 4)
             {

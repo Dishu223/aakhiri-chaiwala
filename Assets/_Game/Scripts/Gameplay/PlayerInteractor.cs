@@ -207,7 +207,9 @@ namespace ChaiThela.Gameplay
             Vector3 dropPos = RayOrigin.position + RayOrigin.forward * 0.9f;
             Vector3 vel = RayOrigin.forward * ThrowForce + Vector3.up * 1.35f;
             item.OnDropped(dropPos, Quaternion.Euler(0, RayOrigin.eulerAngles.y, 0), vel);
-            ProceduralAudioBank.Instance?.PlayClick();
+            var proj = item.gameObject.GetComponent<ThrownProjectile>() ?? item.gameObject.AddComponent<ThrownProjectile>();
+            proj.ThrowOrigin = transform.position;
+            ProceduralAudioBank.Instance?.PlayPop();
         }
 
         public void TogglePushThela(ThelaController thela)
@@ -311,7 +313,11 @@ namespace ChaiThela.Gameplay
             }
 
             // [R] tap = take whole cup stack · Hold [R] = open exact quantity picker!
-            if (CurrentTarget is CupStackDispenser disp)
+            // Works on BOTH CupStackDispenser AND placed world CupItem stacks!
+            CupStackDispenser disp = CurrentTarget as CupStackDispenser;
+            CupItem worldCupStack = (disp == null && CurrentTarget is CupItem wc && !wc.IsFilled && wc.StackCount > 1) ? wc : null;
+
+            if (disp != null || worldCupStack != null)
             {
                 if (kb.rKey.isPressed)
                 {
@@ -319,15 +325,23 @@ namespace ChaiThela.Gameplay
                     if (!_rMenuOpened && _rHoldTimer >= 0.36f)
                     {
                         _rMenuOpened = true;
-                        UI.PrototypeUIController.Instance?.OpenStackPicker(disp);
+                        if (disp != null) UI.PrototypeUIController.Instance?.OpenStackPicker(disp);
+                        else UI.PrototypeUIController.Instance?.OpenWorldCupStackPicker(worldCupStack);
                     }
                 }
                 else if (kb.rKey.wasReleasedThisFrame)
                 {
                     if (!_rMenuOpened)
                     {
-                        int maxTake = disp.GetMaxTakeable(this);
-                        if (maxTake > 0) disp.TakeAmount(this, maxTake);
+                        if (disp != null)
+                        {
+                            int maxTake = disp.GetMaxTakeable(this);
+                            if (maxTake > 0) disp.TakeAmount(this, maxTake);
+                        }
+                        else if (worldCupStack != null)
+                        {
+                            Grab(worldCupStack); // whole stack into hand!
+                        }
                     }
                     _rHoldTimer = 0f;
                     _rMenuOpened = false;

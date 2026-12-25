@@ -2,28 +2,74 @@ using UnityEngine;
 using ChaiThela.Core;
 using ChaiThela.Domain;
 using ChaiThela.Audio;
+using ChaiThela.UI;
 
 namespace ChaiThela.Gameplay
 {
     /// <summary>
-    /// Tactile hands-on Ingredient Dabba:
-    /// - Powder/dry spices (ChaiPatti, Sugar, KaliMirch) REQUIRE holding the Spoon to scoop!
-    /// - Whole aromatics (Adrak, Elaichi) give a raw piece to crush in the Mortar & Pestle first!
+    /// Hands-on Ingredient Dabba:
+    /// - Visually shrinks/lowers fill mound live as stock decreases (0 = visibly EMPTY!)
+    /// - Powder/dry spices (ChaiPatti, Sugar, Gud, KaliMirch) require Tea Spoon to scoop!
+    /// - Whole aromatics (Adrak, Elaichi) give raw pieces to crush in Mortar & Pestle!
+    /// - Allows RETURNING ingredients back into their matching dabba from Spoon OR Hand!
     /// </summary>
     public class IngredientDabba : MonoBehaviour, IInteractable
     {
         public IngredientId Ingredient;
         public string DisplayName = "Chai Patti";
         public ChaiPatila TargetPatila;
+        public Transform FillMound;
+        public int MaxDisplayStock = 20;
 
         public bool NeedsMortar => Ingredient == IngredientId.Adrak || Ingredient == IngredientId.Elaichi;
+
+        private Vector3 _baseMoundScale;
+        private float _baseMoundY;
+
+        private void Awake()
+        {
+            if (FillMound == null) FillMound = transform.Find("FillMound");
+            if (FillMound != null)
+            {
+                _baseMoundScale = FillMound.localScale;
+                _baseMoundY = FillMound.localPosition.y;
+            }
+        }
+
+        private void Start()
+        {
+            if (EconomyDomain.Instance != null)
+                EconomyDomain.Instance.OnEconomyChanged += RefreshFillVisual;
+            RefreshFillVisual();
+        }
+
+        private void OnDestroy()
+        {
+            if (EconomyDomain.Instance != null)
+                EconomyDomain.Instance.OnEconomyChanged -= RefreshFillVisual;
+        }
+
+        public void RefreshFillVisual()
+        {
+            if (FillMound == null || EconomyDomain.Instance == null) return;
+            int stock = EconomyDomain.Instance.GetStock(Ingredient);
+            if (stock <= 0)
+            {
+                FillMound.gameObject.SetActive(false);
+                return;
+            }
+            FillMound.gameObject.SetActive(true);
+            float t = Mathf.Clamp01((float)stock / Mathf.Max(1, MaxDisplayStock));
+            FillMound.localPosition = new Vector3(FillMound.localPosition.x, Mathf.Lerp(0.032f, _baseMoundY, t), FillMound.localPosition.z);
+            FillMound.localScale = new Vector3(_baseMoundScale.x, _baseMoundScale.y * Mathf.Lerp(0.35f, 1.0f, t), _baseMoundScale.z);
+        }
 
         public string PromptTitle
         {
             get
             {
                 int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetStock(Ingredient) : 0;
-                return $"{DisplayName} ({stock} left)";
+                return stock > 0 ? $"{DisplayName} ({stock} left)" : $"{DisplayName} (EMPTY)";
             }
         }
 
@@ -32,10 +78,16 @@ namespace ChaiThela.Gameplay
             get
             {
                 var held = PlayerInteractor.Instance?.ActiveHeld;
+                // Returning matching spice back into its dabba!
+                if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop && held.LoadedSpice == Ingredient)
+                    return $"[E] Return {DisplayName} to Dabba";
+                if (held != null && (held.Kind == ToolKind.RawSpice || held.Kind == ToolKind.CrushedSpice) && held.LoadedSpice == Ingredient)
+                    return $"[E] Put {DisplayName} Back in Dabba";
+
                 if (NeedsMortar)
                     return $"[E] Pick Raw {DisplayName} (for Mortar)";
                 if (held != null && held.Kind == ToolKind.Spoon)
-                    return held.HasLoadedScoop ? $"[E] Re-scoop {DisplayName}" : $"[E] Scoop {DisplayName} with Spoon";
+                    return held.HasLoadedScoop ? $"[E] Swap Scoop to {DisplayName}" : $"[E] Scoop {DisplayName} with Spoon";
                 return "Hold Tea Spoon to Scoop!";
             }
         }
@@ -44,9 +96,31 @@ namespace ChaiThela.Gameplay
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
+            var held = interactor.ActiveHeld;
+
+            // === RETURN SPICE BACK INTO DABBA (Spoon OR Hand!) ===
+            if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop && held.LoadedSpice == Ingredient)
+            {
+                held.HasLoadedScoop = false;
+                held.RefreshScoopVisual();
+                EconomyDomain.Instance?.AddStock(Ingredient, 1);
+                ProceduralAudioBank.Instance?.PlayPop();
+                GameJuiceFX.Instance?.SpawnFloatingText($"Returned {DisplayName}", GamePalette.UiParchment, null, 18);
+                return;
+            }
+            if (held != null && (held.Kind == ToolKind.RawSpice || held.Kind == ToolKind.CrushedSpice) && held.LoadedSpice == Ingredient)
+            {
+                interactor.ConsumeActiveHeld();
+                EconomyDomain.Instance?.AddStock(Ingredient, 1);
+                ProceduralAudioBank.Instance?.PlayPop();
+                GameJuiceFX.Instance?.SpawnFloatingText($"Returned {DisplayName}", GamePalette.UiParchment, null, 18);
+                return;
+            }
+
             if (EconomyDomain.Instance != null && EconomyDomain.Instance.GetStock(Ingredient) <= 0)
             {
-                EconomyDomain.Instance.RaiseToast($"Out of {DisplayName}! Order on Phone [Tab] or check Storage [I]", GamePalette.UiVermilion);
+                ProceduralAudioBank.Instance?.PlayBad();
+                EconomyDomain.Instance.RaiseToast($"Out of {DisplayName}! Restock from Underside [E] or Order [Tab]", GamePalette.UiVermilion);
                 return;
             }
 
@@ -61,20 +135,20 @@ namespace ChaiThela.Gameplay
                     return;
                 var raw = MortarPestle.SpawnSpiceHandItem(Ingredient, crushed: false);
                 interactor.Grab(raw);
-                ProceduralAudioBank.Instance?.PlayClick();
-                EconomyDomain.Instance?.RaiseToast($"Got raw {DisplayName} · Crush it in Mortar & Pestle!", GamePalette.UiBrass);
+                ProceduralAudioBank.Instance?.PlayPop();
+                GameJuiceFX.Instance?.SpawnFloatingText($"Raw {DisplayName}", GamePalette.Marigold, null, 18);
                 return;
             }
 
-            // Require Spoon for Chai Patti, Sugar, and Kali Mirch!
-            var held = interactor.ActiveHeld;
             if (held != null && held.Kind == ToolKind.Spoon)
             {
+                if (EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(Ingredient, 1))
+                    return;
                 held.LoadedSpice = Ingredient;
                 held.HasLoadedScoop = true;
                 held.RefreshScoopVisual();
                 ProceduralAudioBank.Instance?.PlayClink();
-                EconomyDomain.Instance?.RaiseToast($"Scooped {DisplayName} — click Patila to add!", GamePalette.UiBrass);
+                GameJuiceFX.Instance?.SpawnFloatingText($"Scooped {DisplayName}", GamePalette.UiBrass, null, 18);
             }
             else
             {

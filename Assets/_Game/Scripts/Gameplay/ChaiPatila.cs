@@ -186,10 +186,26 @@ namespace ChaiThela.Gameplay
         {
             if (GetTotalIngredientCount() > 0 || IsBrewComplete)
             {
+                // Safety confirmation prompt so player never accidentally dumps chai!
+                if (PrototypeUIController.Instance != null)
+                {
+                    PrototypeUIController.Instance.RequestConfirmEmptyPatila(this);
+                    return;
+                }
                 ResetPatila();
-                ProceduralAudioBank.Instance?.PlayPour();
-                EconomyDomain.Instance?.RaiseToast("Patila emptied & rinsed.", GamePalette.UiParchmentDark);
             }
+        }
+
+        public void PourIntoCup(CupItem cup)
+        {
+            if (cup == null || cup.IsFilled || !IsBrewComplete || ServingsRemaining <= 0) return;
+            cup.Fill(_added, FinalQuality);
+            ServingsRemaining--;
+            ProceduralAudioBank.Instance?.PlayPour();
+            GameJuiceFX.Instance?.BurstGoldAt(cup.transform.position + Vector3.up * 0.08f);
+            GameJuiceFX.Instance?.SpawnFloatingText($"Poured {FinalQuality}!", GamePalette.UiBrass, null, 20);
+            if (ServingsRemaining <= 0) ResetPatila();
+            OnPatilaChanged?.Invoke(this);
         }
 
         public bool TryAddIngredient(IngredientId id)
@@ -295,6 +311,9 @@ namespace ChaiThela.Gameplay
             if (quality == BrewQuality.Perfect)
             {
                 ProceduralAudioBank.Instance?.PlayPerfect();
+                GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 0.25f);
+                GameJuiceFX.Instance?.Shake(0.035f, 0.16f);
+                GameJuiceFX.Instance?.SpawnFloatingText("KADAK!", GamePalette.Marigold, new Vector2(0, 80), 34);
                 EconomyDomain.Instance?.RaiseToast($"KADAK! Perfect Chai ({ServingsRemaining} cups ready)", GamePalette.UiBrass);
             }
             else if (quality == BrewQuality.Good)

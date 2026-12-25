@@ -69,6 +69,43 @@ namespace ChaiThela.Gameplay
             }
         }
 
+        public override void OnPrimaryInteract(PlayerInteractor interactor)
+        {
+            // If held player item is a brewed Patila, pour directly into this cup!
+            var heldPatila = interactor.ActiveHeld != null ? interactor.ActiveHeld.GetComponent<ChaiPatila>() : null;
+            if (heldPatila != null && !IsFilled && heldPatila.IsBrewComplete && heldPatila.ServingsRemaining > 0)
+            {
+                heldPatila.PourIntoCup(this);
+                return;
+            }
+
+            // If this is a placed empty stack (> 1 cup), [E] takes just 1 cup!
+            if (!IsFilled && StackCount > 1 && !IsHeld)
+            {
+                if (interactor.FindFreeHand() == -1 && !interactor.CanGrabItem(this))
+                {
+                    EconomyDomain.Instance?.RaiseToast("Hands full!", Core.GamePalette.UiVermilion);
+                    return;
+                }
+                var one = PopOneFromStack();
+                interactor.Grab(one);
+                Audio.ProceduralAudioBank.Instance?.PlayClink();
+                return;
+            }
+            base.OnPrimaryInteract(interactor);
+        }
+
+        public CupItem PopMultipleFromStack(int count)
+        {
+            int take = Mathf.Clamp(count, 1, StackCount);
+            if (take >= StackCount) return this;
+            StackCount -= take;
+            RebuildStackVisuals();
+            var bundle = CupStackDispenser.SpawnSingleCup(Type);
+            if (take > 1) bundle.AddToStack(take - 1);
+            return bundle;
+        }
+
         public void Fill(Dictionary<IngredientId, int> ingredients, BrewQuality quality)
         {
             IsFilled = true;

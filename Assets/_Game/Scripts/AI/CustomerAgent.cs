@@ -183,6 +183,10 @@ namespace ChaiThela.Gameplay
             }
 
             EconomyDomain.Instance?.RecordSale(pay, tip, $"{Order.CustomerName}");
+            ProceduralAudioBank.Instance?.PlayCashCascade();
+            UI.GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 1.45f);
+            UI.GameJuiceFX.Instance?.SpawnFloatingText(tip > 0 ? $"+₹{pay}  (+₹{tip} TIP!)" : $"+₹{pay}", tip >= 8 ? GamePalette.Marigold : GamePalette.MintFresh, new Vector2(0, 65), tip >= 8 ? 28 : 24);
+            if (tip >= 8) UI.GameJuiceFX.Instance?.Shake(0.03f, 0.14f);
             if (interactor != null)
                 interactor.ConsumeActiveHeld();
 
@@ -211,7 +215,18 @@ namespace ChaiThela.Gameplay
 
         private void Update()
         {
-            // FOLLOW MOVING THELA automatically!
+            if (State == CustomerState.WaitingOrder && Order != null)
+            {
+                if (EconomyDomain.Instance == null || !EconomyDomain.Instance.FreezeCustomerPatience)
+                {
+                    Order.RemainingSeconds -= Time.deltaTime;
+                    if (Order.RemainingSeconds <= 0f)
+                    {
+                        EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName} left impatiently!", GamePalette.UiVermilion);
+                        LeaveStall();
+                    }
+                }
+            }
             if (ThelaController.Instance != null && (State == CustomerState.Approaching || State == CustomerState.WaitingOrder))
             {
                 Vector3 stallPos = ThelaController.Instance.transform.position;
@@ -239,25 +254,28 @@ namespace ChaiThela.Gameplay
                 }
             }
 
-            // Walk bob / sit pose
+            // Walk bob / NATURAL SEATED POSE (bent legs + seated hips cleanly atop stool/chair!)
             bool moving = !_isSeated && _agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.08f;
             if (_visualRoot != null)
             {
                 if (_isSeated)
                 {
-                    _visualRoot.localPosition = new Vector3(0f, -0.24f + Mathf.Sin(Time.time * 2.1f) * 0.01f, 0f);
-                    _visualRoot.localEulerAngles = Vector3.zero;
+                    _visualRoot.localPosition = new Vector3(0f, -0.20f + Mathf.Sin(Time.time * 2.0f) * 0.008f, -0.04f);
+                    _visualRoot.localEulerAngles = new Vector3(-4f, 0f, 0f);
+                    ApplyLegPose(true);
                 }
                 else if (moving)
                 {
                     _walkBob += Time.deltaTime * 11f;
                     _visualRoot.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_walkBob)) * 0.045f, 0f);
                     _visualRoot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(_walkBob * 0.5f) * 2.2f);
+                    ApplyLegPose(false);
                 }
                 else
                 {
                     _visualRoot.localPosition = new Vector3(0f, Mathf.Sin(Time.time * 2.2f) * 0.012f, 0f);
                     _visualRoot.localEulerAngles = Vector3.zero;
+                    ApplyLegPose(false);
                 }
             }
 
@@ -285,19 +303,33 @@ namespace ChaiThela.Gameplay
                     AmbientNpcSpawner.Instance?.NotifyCustomerArrived(this);
                 }
             }
-            else if (State == CustomerState.WaitingOrder && Order != null)
-            {
-                Order.RemainingSeconds -= Time.deltaTime;
-                if (Order.RemainingSeconds <= 0f)
-                {
-                    EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName} left impatiently!", GamePalette.UiVermilion);
-                    LeaveStall();
-                }
-            }
             else if (State == CustomerState.Leaving)
             {
                 if (Vector3.Distance(transform.position, _exitSpot) < 1.8f)
                     Destroy(gameObject);
+            }
+        }
+
+        private void ApplyLegPose(bool seated)
+        {
+            if (_visualRoot == null) return;
+            var lLeg = _visualRoot.Find("Leg_L");
+            var rLeg = _visualRoot.Find("Leg_R");
+            var lShoe = _visualRoot.Find("Shoe_L");
+            var rShoe = _visualRoot.Find("Shoe_R");
+            if (seated)
+            {
+                if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.58f, 0.22f); lLeg.localEulerAngles = new Vector3(82f, 0f, 0f); }
+                if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.58f, 0.22f); rLeg.localEulerAngles = new Vector3(82f, 0f, 0f); }
+                if (lShoe != null) { lShoe.localPosition = new Vector3(-0.105f, 0.24f, 0.42f); }
+                if (rShoe != null) { rShoe.localPosition = new Vector3(0.105f, 0.24f, 0.42f); }
+            }
+            else
+            {
+                if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.42f, 0f); lLeg.localEulerAngles = new Vector3(0f, 0f, -2f); }
+                if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.42f, 0f); rLeg.localEulerAngles = new Vector3(0f, 0f, 2f); }
+                if (lShoe != null) { lShoe.localPosition = new Vector3(-0.105f, 0.06f, 0.055f); }
+                if (rShoe != null) { rShoe.localPosition = new Vector3(0.105f, 0.06f, 0.055f); }
             }
         }
     }
