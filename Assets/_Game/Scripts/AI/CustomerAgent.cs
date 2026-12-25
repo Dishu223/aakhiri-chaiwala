@@ -1,0 +1,206 @@
+using System;
+using UnityEngine;
+using UnityEngine.AI;
+using ChaiThela.Core;
+using ChaiThela.Domain;
+using ChaiThela.Audio;
+
+namespace ChaiThela.Gameplay
+{
+    public enum CustomerState
+    {
+        Approaching,
+        WaitingOrder,
+        Leaving
+    }
+
+    public class CustomerAgent : MonoBehaviour, IInteractable
+    {
+        public CustomerOrder Order { get; private set; }
+        public CustomerState State { get; private set; } = CustomerState.Approaching;
+
+        public event Action<CustomerAgent> OnOrderClosed;
+
+        private NavMeshAgent _agent;
+        private Vector3 _waitSpot;
+        private Vector3 _exitSpot;
+        private float _walkBob;
+        private Transform _visualRoot;
+
+        public string PromptTitle
+        {
+            get
+            {
+                if (State != CustomerState.WaitingOrder || Order == null) return "Passerby";
+                return $"{Order.CustomerName} wants {Order.GetCompactTags()}";
+            }
+        }
+
+        public string PromptAction
+        {
+            get
+            {
+                if (State != CustomerState.WaitingOrder) return "";
+                var held = PlayerInteractor.Instance?.HeldItem;
+                if (held != null && held.Kind == ToolKind.Cup)
+                {
+                    var cup = held.GetComponent<CupItem>();
+                    if (cup != null && cup.IsFilled)
+                        return $"[E] Serve {cup.Quality} Chai";
+                }
+                return "Bring a Filled Chai Cup";
+            }
+        }
+
+        public void Initialize(CustomerOrder order, Vector3 waitSpot, Vector3 exitSpot, Transform visualRoot)
+        {
+            Order = order;
+            _waitSpot = waitSpot;
+            _exitSpot = exitSpot;
+            _visualRoot = visualRoot;
+
+            _agent = gameObject.GetComponent<NavMeshAgent>();
+            if (_agent == null) _agent = gameObject.AddComponent<NavMeshAgent>();
+            _agent.speed = UnityEngine.Random.Range(1.45f, 1.95f);
+            _agent.angularSpeed = 300f;
+            _agent.radius = 0.34f;
+            _agent.height = 1.72f;
+            _agent.stoppingDistance = 0.25f;
+
+            if (_agent.isOnNavMesh)
+                _agent.SetDestination(_waitSpot);
+
+            State = CustomerState.Approaching;
+        }
+
+        public bool CanInteract(PlayerInteractor interactor) => State == CustomerState.WaitingOrder;
+
+        public void OnPrimaryInteract(PlayerInteractor interactor)
+        {
+            if (State != CustomerState.WaitingOrder || Order == null) return;
+            var held = interactor.HeldItem;
+            if (held == null || held.Kind != ToolKind.Cup)
+            {
+                EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName}: \"{Order.RequestLine}\"", GamePalette.UiParchmentDark);
+                return;
+            }
+
+            var cup = held.GetComponent<CupItem>();
+            if (cup == null || !cup.IsFilled)
+            {
+                EconomyDomain.Instance?.RaiseToast("That cup is empty! Pour chai from the Patila.", GamePalette.UiVermilion);
+                return;
+            }
+
+            ServeCup(cup, interactor);
+        }
+
+        public void OnSecondaryInteract(PlayerInteractor interactor) { }
+
+        private void ServeCup(CupItem cup, PlayerInteractor interactor)
+        {
+            bool exact = Order.MatchesBrew(cup.BrewIngredients, cup.Type, out int mismatches);
+            int pay = Order.BasePriceINR;
+            int tip = 0;
+
+            if (cup.Quality == BrewQuality.Bad || mismatches >= 3)
+            {
+                pay = Mathf.Max(5, Mathf.RoundToInt(pay * 0.5f));
+                ProceduralAudioBank.Instance?.PlayBad();
+                EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName}: \"Thoda watery hai...\" (₹{pay})", GamePalette.UiVermilion);
+            }
+            else
+            {
+                float cleanBonus = (EconomyDomain.Instance?.CleanlinessPercent ?? 80f) / 100f;
+                float cosmeticBonus = (EconomyDomain.Instance?.CosmeticAppealScore ?? 20f) / 100f;
+                float timeRatio = Mathf.Clamp01(Order.RemainingSeconds / Mathf.Max(1f, Order.PatienceSeconds));
+
+                if (cup.Quality == BrewQuality.Perfect) tip += exact ? 10 : 5;
+                else if (cup.Quality == BrewQuality.Good && exact) tip += 4;
+                if (timeRatio > 0.55f) tip += 3;
+                if (cleanBonus > 0.78f) tip += 2;
+                if (cosmeticBonus > 0.55f) tip += 2;
+
+                if (cup.Quality == BrewQuality.Perfect && exact)
+                    ProceduralAudioBank.Instance?.PlayPerfect();
+                else
+                    ProceduralAudioBank.Instance?.PlayCoin();
+            }
+
+            EconomyDomain.Instance?.RecordSale(pay, tip, $"{Order.CustomerName}");
+            interactor.ConsumeHeldItem();
+
+            // Chance to drop a paper cup on the ground nearby for the broom loop!
+            if (cup.Type == CupType.Paper && UnityEngine.Random.value < 0.42f)
+            {
+                Vector3 dropPos = transform.position + new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), 0f, UnityEngine.Random.Range(-0.8f, 0.8f));
+                CleaningSystem.Instance?.SpawnLitter(dropPos);
+            }
+
+            LeaveStall();
+        }
+
+        private void LeaveStall()
+        {
+            State = CustomerState.Leaving;
+            OnOrderClosed?.Invoke(this);
+            if (_agent != null && _agent.isOnNavMesh)
+            {
+                _agent.isStopped = false;
+                _agent.SetDestination(_exitSpot);
+            }
+        }
+
+        private void Update()
+        {
+            // Expressive walk bob
+            bool moving = _agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.08f;
+            if (_visualRoot != null)
+            {
+                if (moving)
+                {
+                    _walkBob += Time.deltaTime * 11f;
+                    _visualRoot.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_walkBob)) * 0.045f, 0f);
+                    _visualRoot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(_walkBob * 0.5f) * 2.2f);
+                }
+                else
+                {
+                    // Gentle idle breathe
+                    _visualRoot.localPosition = new Vector3(0f, Mathf.Sin(Time.time * 2.2f) * 0.012f, 0f);
+                    _visualRoot.localEulerAngles = Vector3.zero;
+                }
+            }
+
+            if (State == CustomerState.Approaching)
+            {
+                float d = Vector3.Distance(transform.position, _waitSpot);
+                if (d < 0.65f || (_agent != null && _agent.isOnNavMesh && !_agent.pathPending && _agent.remainingDistance < 0.45f))
+                {
+                    State = CustomerState.WaitingOrder;
+                    if (_agent != null && _agent.isOnNavMesh) _agent.isStopped = true;
+                    if (ThelaController.Instance != null)
+                    {
+                        Vector3 look = ThelaController.Instance.transform.position - transform.position;
+                        look.y = 0f;
+                        if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(look);
+                    }
+                    AmbientNpcSpawner.Instance?.NotifyCustomerArrived(this);
+                }
+            }
+            else if (State == CustomerState.WaitingOrder && Order != null)
+            {
+                Order.RemainingSeconds -= Time.deltaTime;
+                if (Order.RemainingSeconds <= 0f)
+                {
+                    EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName} left impatiently!", GamePalette.UiVermilion);
+                    LeaveStall();
+                }
+            }
+            else if (State == CustomerState.Leaving)
+            {
+                if (Vector3.Distance(transform.position, _exitSpot) < 1.8f)
+                    Destroy(gameObject);
+            }
+        }
+    }
+}

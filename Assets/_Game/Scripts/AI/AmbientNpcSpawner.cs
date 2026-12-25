@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI;
+using ChaiThela.Core;
+using ChaiThela.Domain;
+using ChaiThela.World;
+
+namespace ChaiThela.Gameplay
+{
+    public class AmbientWalker : MonoBehaviour
+    {
+        public Vector3[] Waypoints;
+        public Transform VisualRoot;
+
+        private NavMeshAgent _agent;
+        private int _index;
+        private float _bob;
+
+        public void Init(Vector3[] waypoints, int startIdx, Transform visual)
+        {
+            Waypoints = waypoints;
+            _index = startIdx;
+            VisualRoot = visual;
+
+            _agent = gameObject.AddComponent<NavMeshAgent>();
+            _agent.speed = UnityEngine.Random.Range(1.25f, 1.9f);
+            _agent.radius = 0.3f;
+            _agent.height = 1.7f;
+            _agent.stoppingDistance = 0.4f;
+            if (_agent.isOnNavMesh && Waypoints.Length > 0)
+                _agent.SetDestination(Waypoints[_index]);
+        }
+
+        private void Update()
+        {
+            if (_agent == null || !_agent.isOnNavMesh || Waypoints == null || Waypoints.Length == 0) return;
+
+            if (!_agent.pathPending && _agent.remainingDistance < 0.7f)
+            {
+                _index = (_index + 1) % Waypoints.Length;
+                _agent.SetDestination(Waypoints[_index]);
+            }
+
+            if (VisualRoot != null && _agent.velocity.sqrMagnitude > 0.05f)
+            {
+                _bob += Time.deltaTime * 10f;
+                VisualRoot.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_bob)) * 0.04f, 0f);
+                VisualRoot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(_bob * 0.5f) * 2.0f);
+            }
+        }
+    }
+
+    public class AmbientNpcSpawner : MonoBehaviour
+    {
+        public static AmbientNpcSpawner Instance { get; private set; }
+
+        public ThelaController Stall;
+        public int AmbientWalkerCount = 12;
+        public int MaxActiveCustomers = 3;
+
+        public readonly List<CustomerAgent> ActiveCustomers = new List<CustomerAgent>();
+        public event Action OnOrdersUpdated;
+
+        private int _nextOrderId = 1;
+        private float _spawnTimer = 3.0f;
+
+        private static readonly string[] Names =
+        {
+            "Sharmaji", "Priya", "Rohan", "Anita Didi", "Vikram", "Neha", "Raju", "Karan", "Meenakshi", "Deepak"
+        };
+
+        private static readonly string[] Requests =
+        {
+            "Ek cutting kadak dena bhaiya!",
+            "Adrak wali chai, kam cheeni please.",
+            "Kulhad masala chai, garam-garam!",
+            "Elaichi chai jaldi, train aa rahi hai.",
+            "Kali mirch + adrak, gala kharab hai!"
+        };
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        private void Start()
+        {
+            SpawnAmbientWalkers();
+            // Spawn 2 initial sample customers right near the thela so testing is immediate!
+            SpawnCustomer(immediate: true);
+            SpawnCustomer(immediate: false);
+        }
+
+        private void SpawnAmbientWalkers()
+        {
+            Vector3[] loopA =
+            {
+                new Vector3(-18, 0, 10), new Vector3(18, 0, 10),
+                new Vector3(18, 0, -10), new Vector3(-18, 0, -10)
+            };
+            Vector3[] loopB =
+            {
+                new Vector3(-10, 0, 26), new Vector3(-10, 0, -26),
+                new Vector3(10, 0, -26), new Vector3(10, 0, 26)
+            };
+
+            Color[] skins = { GamePalette.SkinWarmA, GamePalette.SkinWarmB, GamePalette.SkinWarmC };
+            Color[] tops = { GamePalette.ShirtSky, GamePalette.SareeMagenta, GamePalette.HoodieMustard, GamePalette.WallTerracotta, GamePalette.WallTeal, GamePalette.KurtaCream };
+            Color[] bottoms = { GamePalette.TrousersSlate, GamePalette.DarkWood, GamePalette.OutlineInk };
+
+            for (int i = 0; i < AmbientWalkerCount; i++)
+            {
+                var loop = (i % 2 == 0) ? loopA : loopB;
+                int startIdx = i % loop.Length;
+                Vector3 pos = loop[startIdx] + new Vector3(UnityEngine.Random.Range(-1.5f, 1.5f), 0f, UnityEngine.Random.Range(-1.5f, 1.5f));
+                if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                    pos = hit.position;
+
+                var npc = new GameObject($"AmbientNPC_{i}");
+                npc.transform.position = pos;
+                int style = i % 3;
+                var visual = ProceduralMeshFactory.BuildStylizedNpc($"NPC_Style{style}", npc.transform,
+                    skins[i % skins.Length], tops[i % tops.Length], bottoms[i % bottoms.Length], GamePalette.HairDark, style);
+                visual.AddComponent<BlenderAssetSlot>().AssetName = style == 0 ? "NPC_Commuter" : style == 1 ? "NPC_Aunty" : "NPC_Student";
+
+                var walker = npc.AddComponent<AmbientWalker>();
+                walker.Init(loop, (startIdx + 1) % loop.Length, visual.transform);
+            }
+        }
+
+        private void Update()
+        {
+            if (ActiveCustomers.Count >= MaxActiveCustomers) return;
+
+            float demand = TimeCycleController.Instance != null ? TimeCycleController.Instance.GetCustomerDemandMultiplier() : 1f;
+            float attract = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetAttractivenessNormalized() : 0.6f;
+            float interval = Mathf.Lerp(16f, 6.5f, Mathf.Clamp01(demand * 0.6f + attract * 0.4f));
+
+            _spawnTimer -= Time.deltaTime;
+            if (_spawnTimer <= 0f)
+            {
+                SpawnCustomer(false);
+                _spawnTimer = interval;
+            }
+        }
+
+        public void SpawnCustomer(bool immediate)
+        {
+            if (Stall == null || ActiveCustomers.Count >= MaxActiveCustomers) return;
+
+            int slot = ActiveCustomers.Count;
+            Vector3 stallFront = Stall.transform.position + Stall.transform.forward * 1.95f;
+            Vector3 waitSpot = stallFront + Stall.transform.right * ((slot - 1) * 1.15f);
+            Vector3 spawnPos = immediate
+                ? waitSpot + Stall.transform.forward * 2.2f
+                : stallFront + Stall.transform.right * (UnityEngine.Random.value < 0.5f ? -18f : 18f);
+            Vector3 exitSpot = stallFront + Stall.transform.right * (UnityEngine.Random.value < 0.5f ? 22f : -22f);
+
+            if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hitS, 6f, NavMesh.AllAreas)) spawnPos = hitS.position;
+            if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 4f, NavMesh.AllAreas)) waitSpot = hitW.position;
+            if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 6f, NavMesh.AllAreas)) exitSpot = hitE.position;
+
+            var order = CreateRandomOrder();
+            var go = new GameObject($"Customer_{order.CustomerName}");
+            go.transform.position = spawnPos;
+
+            int style = UnityEngine.Random.Range(0, 3);
+            Color skin = style == 0 ? GamePalette.SkinWarmA : style == 1 ? GamePalette.SkinWarmB : GamePalette.SkinWarmC;
+            Color top = style == 0 ? GamePalette.ShirtSky : style == 1 ? GamePalette.SareeMagenta : GamePalette.HoodieMustard;
+            var visual = ProceduralMeshFactory.BuildStylizedNpc($"CustomerVisual_{style}", go.transform, skin, top, GamePalette.TrousersSlate, GamePalette.HairDark, style);
+            visual.AddComponent<BlenderAssetSlot>().AssetName = style == 0 ? "NPC_Commuter" : style == 1 ? "NPC_Aunty" : "NPC_Student";
+
+            var cap = go.AddComponent<CapsuleCollider>();
+            cap.center = new Vector3(0, 0.88f, 0);
+            cap.height = 1.72f;
+            cap.radius = 0.34f;
+
+            var agent = go.AddComponent<CustomerAgent>();
+            agent.Initialize(order, waitSpot, exitSpot, visual.transform);
+            agent.OnOrderClosed += HandleOrderClosed;
+            ActiveCustomers.Add(agent);
+            OnOrdersUpdated?.Invoke();
+        }
+
+        public void NotifyCustomerArrived(CustomerAgent agent)
+        {
+            OnOrdersUpdated?.Invoke();
+        }
+
+        private void HandleOrderClosed(CustomerAgent agent)
+        {
+            ActiveCustomers.Remove(agent);
+            OnOrdersUpdated?.Invoke();
+        }
+
+        private CustomerOrder CreateRandomOrder()
+        {
+            int preset = UnityEngine.Random.Range(0, 5);
+            var order = new CustomerOrder
+            {
+                OrderId = _nextOrderId++,
+                CustomerName = Names[UnityEngine.Random.Range(0, Names.Length)],
+                RequestLine = Requests[preset],
+                PatienceSeconds = 95f,
+                RemainingSeconds = 95f
+            };
+
+            switch (preset)
+            {
+                case 0:
+                    order.PreferredCup = CupType.CuttingGlass;
+                    order.WantsAdrak = true;
+                    order.BasePriceINR = 15;
+                    break;
+                case 1:
+                    order.PreferredCup = CupType.Paper;
+                    order.WantsAdrak = true;
+                    order.LessSugar = true;
+                    order.BasePriceINR = 15;
+                    break;
+                case 2:
+                    order.PreferredCup = CupType.Kulhad;
+                    order.WantsAdrak = true;
+                    order.WantsElaichi = true;
+                    order.BasePriceINR = 25;
+                    break;
+                case 3:
+                    order.PreferredCup = CupType.CuttingGlass;
+                    order.WantsElaichi = true;
+                    order.BasePriceINR = 20;
+                    break;
+                default:
+                    order.PreferredCup = CupType.Kulhad;
+                    order.WantsAdrak = true;
+                    order.WantsKaliMirch = true;
+                    order.BasePriceINR = 25;
+                    break;
+            }
+            return order;
+        }
+    }
+}
