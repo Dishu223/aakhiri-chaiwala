@@ -23,6 +23,7 @@ namespace ChaiThela.UI
                 case "Milk": primary = GamePalette.ChaiMilk; secondary = GamePalette.PlasticBlue; shape = 0; break;
                 case "ChaiPatti": primary = GamePalette.AgedTeak; secondary = GamePalette.ChaiPattiDark; shape = 1; break;
                 case "Sugar": primary = GamePalette.WallCream; secondary = GamePalette.SteelDark; shape = 1; break;
+                case "Gud": primary = GamePalette.Saffron; secondary = GamePalette.AgedTeak; shape = 2; break;
                 case "Adrak": primary = GamePalette.AdrakTan; secondary = GamePalette.DarkWood; shape = 2; break;
                 case "Elaichi": primary = GamePalette.ElaichiGreen; secondary = GamePalette.MintFresh; shape = 3; break;
                 case "KaliMirch": primary = GamePalette.SteelDark; secondary = GamePalette.PepperDark; shape = 3; break;

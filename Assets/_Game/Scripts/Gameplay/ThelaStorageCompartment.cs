@@ -1,23 +1,24 @@
 using UnityEngine;
-using ChaiThela.Core;
 using ChaiThela.UI;
 
 namespace ChaiThela.Gameplay
 {
     /// <summary>
-    /// Underside storage compartment built into the Thela.
-    /// Interact ([E]) or press [I] nearby to open the Minecraft-style Grid Storage UI!
+    /// Underside Reserve Storage Doors on the Thela.
+    /// Interacting ([E]) opens the SEPARATE Reserve Inventory (different from [I] Deck Stock!)
+    /// where players transfer spare ingredients & cups up to the Thela deck.
     /// </summary>
     public class ThelaStorageCompartment : MonoBehaviour, IInteractable
     {
-        public string PromptTitle => "Thela Underside Storage";
-        public string PromptAction => "[E] / [I] Open Storage Inventory";
+        public string PromptTitle => "Underside Reserve Storage";
+        public string PromptAction => "[E] Open Reserve Inventory";
 
         public bool CanInteract(PlayerInteractor interactor) => true;
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            PrototypeUIController.Instance?.ToggleStorageInventory();
+            Audio.ProceduralAudioBank.Instance?.PlayClick();
+            PrototypeUIController.Instance?.OpenUndersideReserveInventory();
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor) { }

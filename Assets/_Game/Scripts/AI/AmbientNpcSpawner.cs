@@ -76,7 +76,8 @@ namespace ChaiThela.Gameplay
             "Adrak wali chai, kam cheeni please.",
             "Kulhad masala chai, garam-garam!",
             "Elaichi chai jaldi, train aa rahi hai.",
-            "Kali mirch + adrak, gala kharab hai!"
+            "Kali mirch + adrak, gala kharab hai!",
+            "Gud wali adrak chai, no sugar please!"
         };
 
         private void Awake()
@@ -202,7 +203,7 @@ namespace ChaiThela.Gameplay
 
         private CustomerOrder CreateRandomOrder()
         {
-            int preset = UnityEngine.Random.Range(0, 5);
+            int preset = UnityEngine.Random.Range(0, 6);
             // Pick a unique name not currently used by another active customer
             string chosenName = Names[UnityEngine.Random.Range(0, Names.Length)];
             for (int tries = 0; tries < 10; tries++)
@@ -249,10 +250,16 @@ namespace ChaiThela.Gameplay
                     order.WantsElaichi = true;
                     order.BasePriceINR = 20;
                     break;
-                default:
+                case 4:
                     order.PreferredCup = CupType.Kulhad;
                     order.WantsAdrak = true;
                     order.WantsKaliMirch = true;
+                    order.BasePriceINR = 25;
+                    break;
+                default:
+                    order.PreferredCup = CupType.Kulhad;
+                    order.WantsAdrak = true;
+                    order.WantsGud = true;
                     order.BasePriceINR = 25;
                     break;
             }

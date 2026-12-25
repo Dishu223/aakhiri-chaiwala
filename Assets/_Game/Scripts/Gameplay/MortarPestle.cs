@@ -89,11 +89,15 @@ namespace ChaiThela.Gameplay
             {
                 CrushHits++;
                 _slamAnim = 1f;
-                ProceduralAudioBank.Instance?.PlayClick();
+                ProceduralAudioBank.Instance?.PlayCrunch();
+                UI.GameJuiceFX.Instance?.Shake(0.025f, 0.08f);
                 if (DustParticles != null) DustParticles.Play();
 
                 if (IsCrushed)
+                {
+                    UI.GameJuiceFX.Instance?.SpawnFloatingText($"{LoadedSpice} Crushed!", GamePalette.Marigold, null, 24);
                     EconomyDomain.Instance?.RaiseToast($"{LoadedSpice} crushed! Grab or scoop into Patila!", GamePalette.UiSage);
+                }
                 RefreshVisual();
                 return;
             }
