@@ -709,7 +709,7 @@ namespace ChaiThela.Advanced
                     new Vector3(ux[i], -0.025f, 0f), Vector3.zero, new Vector3(0.012f, 0.028f, 0.012f));
             }
 
-            // 1. Deep steel ladle (karchul)
+            // 1. Deep steel ladle (karchul) — interactable!
             var ladle = new GameObject("Hung_Ladle").transform;
             ladle.SetParent(rail, false);
             ladle.localPosition = new Vector3(ux[0], -0.045f, 0f);
@@ -717,8 +717,11 @@ namespace ChaiThela.Advanced
                 new Vector3(0f, -0.14f, 0f), Vector3.zero, new Vector3(0.014f, 0.28f, 0.006f));
             ProceduralMeshFactory.MakePrimitive("Bowl", PrimitiveType.Sphere, steelMat, ladle,
                 new Vector3(0f, -0.29f, 0.022f), Vector3.zero, new Vector3(0.082f, 0.072f, 0.048f));
+            var lCol = ladle.gameObject.AddComponent<BoxCollider>();
+            lCol.size = new Vector3(0.11f, 0.36f, 0.09f); lCol.center = new Vector3(0f, -0.18f, 0f);
+            ladle.gameObject.AddComponent<AdvancedSimpleInteract>().Init("Steel Ladle (Karchul)", "[E] Inspect Ladle", "Steel Karchul · Ready for Kadhai & Chai!");
 
-            // 2. Round tea/frying strainer (chhalni)
+            // 2. Round tea/frying strainer (chhalni) — interactable!
             var strainer = new GameObject("Hung_Strainer").transform;
             strainer.SetParent(rail, false);
             strainer.localPosition = new Vector3(ux[1], -0.045f, 0f);
@@ -728,8 +731,11 @@ namespace ChaiThela.Advanced
                 new Vector3(0f, -0.23f, 0f), new Vector3(90f, 0f, 0f), new Vector3(0.115f, 0.010f, 0.115f));
             ProceduralMeshFactory.MakePrimitive("MeshDisc", PrimitiveType.Cylinder, steelMat, strainer,
                 new Vector3(0f, -0.23f, 0f), new Vector3(90f, 0f, 0f), new Vector3(0.094f, 0.012f, 0.094f));
+            var sCol = strainer.gameObject.AddComponent<BoxCollider>();
+            sCol.size = new Vector3(0.14f, 0.32f, 0.08f); sCol.center = new Vector3(0f, -0.16f, 0f);
+            strainer.gameObject.AddComponent<AdvancedSimpleInteract>().Init("Brass Strainer (Chhalni)", "[E] Inspect Strainer", "Fine-mesh Chhalni · Clean & shiny!");
 
-            // 3. Flat slotted turner (palta)
+            // 3. Flat slotted turner (palta) — interactable!
             var turner = new GameObject("Hung_Turner").transform;
             turner.SetParent(rail, false);
             turner.localPosition = new Vector3(ux[2], -0.045f, 0f);
@@ -737,8 +743,11 @@ namespace ChaiThela.Advanced
                 new Vector3(0f, -0.14f, 0f), Vector3.zero, new Vector3(0.016f, 0.26f, 0.006f));
             ProceduralMeshFactory.MakePrimitive("Blade", PrimitiveType.Cube, steelMat, turner,
                 new Vector3(0f, -0.29f, 0f), Vector3.zero, new Vector3(0.072f, 0.088f, 0.005f));
+            var tCol = turner.gameObject.AddComponent<BoxCollider>();
+            tCol.size = new Vector3(0.11f, 0.36f, 0.08f); tCol.center = new Vector3(0f, -0.18f, 0f);
+            turner.gameObject.AddComponent<AdvancedSimpleInteract>().Init("Slotted Turner (Palta)", "[E] Inspect Palta", "Flat Palta · Perfect for Poha & Pakoda!");
 
-            // 4. Curved kitchen tongs (chimta)
+            // 4. Curved kitchen tongs (chimta) — interactable!
             var tongs = new GameObject("Hung_Tongs").transform;
             tongs.SetParent(rail, false);
             tongs.localPosition = new Vector3(ux[3], -0.045f, 0f);
@@ -748,6 +757,9 @@ namespace ChaiThela.Advanced
                 new Vector3(0.016f, -0.15f, 0f), new Vector3(0f, 0f, 5f), new Vector3(0.012f, 0.30f, 0.006f));
             ProceduralMeshFactory.MakePrimitive("HingeLoop", PrimitiveType.Sphere, brassMat, tongs,
                 Vector3.zero, Vector3.zero, new Vector3(0.028f, 0.022f, 0.016f));
+            var tnCol = tongs.gameObject.AddComponent<BoxCollider>();
+            tnCol.size = new Vector3(0.09f, 0.34f, 0.08f); tnCol.center = new Vector3(0f, -0.16f, 0f);
+            tongs.gameObject.AddComponent<AdvancedSimpleInteract>().Init("Kitchen Tongs (Chimta)", "[E] Inspect Chimta", "Iron Chimta · Ready for hot samosas!");
         }
 
         private static void BuildSideRestingRack(Transform root, Material steelMat, Material brassMat)
@@ -1023,28 +1035,36 @@ namespace ChaiThela.Advanced
             ProceduralMeshFactory.MakePrimitive("FrameR", PrimitiveType.Cube, brassMat, sign,
                 new Vector3(sw * 0.5f - 0.018f, 0f, 0.008f), Vector3.zero, new Vector3(0.036f, sh + 0.02f, 0.030f));
 
-            // Crisp painted signboard text (safe font lookup for Unity 6!)
-            var textGo = new GameObject("SignText");
-            textGo.transform.SetParent(sign, false);
-            textGo.transform.localPosition = new Vector3(0f, 0.006f, 0.018f);
-            // Flip around Y so text faces outward toward +Z customer side!
-            textGo.transform.localEulerAngles = new Vector3(0f, 180f, 0f);
-            var tm = textGo.AddComponent<TextMesh>();
-            tm.text = "SHAHI CHAI & NASTA";
-            tm.alignment = TextAlignment.Center;
-            tm.anchor = TextAnchor.MiddleCenter;
-            tm.characterSize = 0.030f;
-            tm.fontSize = 36;
-            tm.fontStyle = FontStyle.Bold;
-            tm.color = GamePalette.WarmBulbGlow;
-            Font builtinFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (builtinFont == null) builtinFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            if (builtinFont != null)
-            {
-                tm.font = builtinFont;
-                var mr = textGo.GetComponent<MeshRenderer>();
-                if (mr != null && builtinFont.material != null) mr.sharedMaterial = builtinFont.material;
-            }
+            // Properly culled World-Space uGUI signboard text (front + rear, NEVER backwards mirrored!)
+            BuildSignCanvas(sign, "SignCanvas_Front", new Vector3(0f, 0.004f, 0.020f), new Vector3(0f, 180f, 0f), sw - 0.14f, sh - 0.08f);
+            BuildSignCanvas(sign, "SignCanvas_Rear", new Vector3(0f, 0.004f, -0.036f), Vector3.zero, sw - 0.14f, sh - 0.08f);
+        }
+
+        private static void BuildSignCanvas(Transform parent, string name, Vector3 localPos, Vector3 localEuler, float widthM, float heightM)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localEulerAngles = localEuler;
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(680f, 110f);
+            rt.localScale = new Vector3(widthM / 680f, heightM / 110f, 0.002f);
+
+            var tGo = new GameObject("Text", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            tGo.transform.SetParent(go.transform, false);
+            var trt = tGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
+            var txt = tGo.GetComponent<UnityEngine.UI.Text>();
+            txt.font = UI.UIThemeFactory.GetFont();
+            txt.text = "SHAHI CHAI & NASTA";
+            txt.fontSize = 54;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.color = GamePalette.WarmBulbGlow;
+            txt.raycastTarget = false;
         }
 
         private static Mesh CreateSolidArchedCanopyMesh(
@@ -1194,9 +1214,10 @@ namespace ChaiThela.Advanced
 
         private static Material MakeCleanGlassMat(string name, Color color)
         {
-            var mat = GamePalette.MakeLitTransparent(name, color);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.90f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.06f);
+            var mat = GamePalette.MakeLitTransparent(name, new Color(0.80f, 0.92f, 0.96f, 0.14f));
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.12f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.0f);
+            if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 0f);
             return mat;
         }
     }

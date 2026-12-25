@@ -747,9 +747,11 @@ namespace ChaiThela.Advanced
 
         private static Material MakeVitrineGlassMaterial(string name, Color color)
         {
-            var mat = GamePalette.MakeLitTransparent(name, color);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.90f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.08f);
+            // Ultra-clear low-glare transparent glass so snacks are crisp from BOTH front & rear!
+            var mat = GamePalette.MakeLitTransparent(name, new Color(0.80f, 0.92f, 0.96f, 0.14f));
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.12f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.0f);
+            if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 0f);
             return mat;
         }
     }
