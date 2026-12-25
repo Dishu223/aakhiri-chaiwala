@@ -3,12 +3,12 @@ Shader "ChaiDusk/SkyGradient"
     Properties
     {
         _TopColor ("Top Sky Color", Color) = (0.20, 0.36, 0.62, 1)
-        _HorizonColor ("Horizon Color", Color) = (0.98, 0.72, 0.44, 1)
-        _BottomColor ("Ground Bounce", Color) = (0.26, 0.24, 0.33, 1)
-        _SunColor ("Sun Color", Color) = (1.0, 0.88, 0.60, 1)
+        _HorizonColor ("Horizon Color", Color) = (0.94, 0.68, 0.42, 1)
+        _BottomColor ("Ground Bounce", Color) = (0.20, 0.19, 0.28, 1)
+        _SunColor ("Sun Color", Color) = (0.98, 0.84, 0.56, 1)
         _SunDir ("Sun Direction", Vector) = (0.4, 0.35, 0.85, 0)
-        _SunSize ("Sun Size", Range(0.01, 0.2)) = 0.055
-        _Exponent ("Horizon Exponent", Range(0.2, 4.0)) = 0.9
+        _SunSize ("Sun Size", Range(0.01, 0.2)) = 0.045
+        _Exponent ("Horizon Exponent", Range(0.2, 4.0)) = 0.95
     }
 
     SubShader
@@ -55,18 +55,27 @@ Shader "ChaiDusk/SkyGradient"
 
             half4 frag(Varyings i) : SV_Target
             {
-                float3 d = normalize(i.dir);
-                float h = d.y;
-                half3 sky = h >= 0.0
-                    ? lerp(_HorizonColor.rgb, _TopColor.rgb, pow(saturate(h), _Exponent))
-                    : lerp(_HorizonColor.rgb, _BottomColor.rgb, pow(saturate(-h), 0.7));
+                float len = max(length(i.dir), 0.0001);
+                float3 d = i.dir / len;
+                float h = clamp(d.y, -1.0, 1.0);
 
-                float3 sunDir = normalize(_SunDir.xyz);
-                float sunDot = dot(d, sunDir);
-                float sunHalo = pow(saturate(sunDot), 10.0) * 0.35;
-                float sunDisc = smoothstep(1.0 - _SunSize * 0.05, 1.0 - _SunSize * 0.01, sunDot);
-                sky += _SunColor.rgb * (sunHalo + sunDisc * 1.15);
+                half3 sky;
+                if (h >= 0.0)
+                    sky = lerp(_HorizonColor.rgb, _TopColor.rgb, pow(max(h, 0.0001), max(_Exponent, 0.2)));
+                else
+                    sky = lerp(_HorizonColor.rgb, _BottomColor.rgb, pow(max(-h, 0.0001), 0.7));
 
+                float sLen = max(length(_SunDir.xyz), 0.0001);
+                float3 sunDir = _SunDir.xyz / sLen;
+                float sunDot = clamp(dot(d, sunDir), 0.0, 1.0);
+
+                // Safe soft sun halo & crisp non-exploding disc (stays below Bloom threshold!)
+                float sunHalo = pow(max(sunDot, 0.0001), 24.0) * 0.22;
+                float sunDisc = smoothstep(1.0 - _SunSize * 0.035, 1.0 - _SunSize * 0.008, sunDot) * 0.65;
+                sky += _SunColor.rgb * (sunHalo + sunDisc);
+
+                // Hard finite clamp prevents HDR/NaN bloom blackouts!
+                sky = clamp(sky, half3(0.0, 0.0, 0.0), half3(0.95, 0.92, 0.88));
                 return half4(sky, 1.0);
             }
             ENDHLSL
