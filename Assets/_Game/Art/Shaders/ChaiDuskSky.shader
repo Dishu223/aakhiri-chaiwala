@@ -100,12 +100,17 @@ Shader "ChaiDusk/SkyGradient"
                     sky += _MoonColor.rgb * (moonHalo + moonDisc);
                 }
 
-                // Subtle crisp night stars above horizon
+                // Circular anti-aliased twinkling night stars above horizon
                 if (_NightFactor > 0.05 && d.y > 0.05)
                 {
-                    float2 starUv = floor((d.xz / (d.y + 0.35)) * 110.0);
-                    float star = step(0.994, Hash21(starUv)) * smoothstep(0.05, 0.35, d.y);
-                    sky += half3(0.92, 0.94, 1.0) * (star * _NightFactor * 0.75);
+                    float2 grid = (d.xz / (d.y + 0.35)) * 110.0;
+                    float2 cell = floor(grid);
+                    float2 f = frac(grid) - 0.5;
+                    float rnd = Hash21(cell);
+                    float dist = length(f);
+                    float twinkle = 0.70 + 0.30 * sin(_Time.y * (1.8 + rnd * 2.8) + rnd * 42.0);
+                    float star = step(0.991, rnd) * smoothstep(0.24, 0.03, dist) * smoothstep(0.05, 0.35, d.y) * twinkle;
+                    sky += half3(0.95, 0.96, 1.0) * (star * _NightFactor * 0.90);
                 }
 
                 sky = clamp(sky, half3(0.0, 0.0, 0.0), half3(0.95, 0.92, 0.90));

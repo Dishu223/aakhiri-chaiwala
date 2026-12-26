@@ -265,5 +265,34 @@ namespace ChaiThela.Effects
             }
             if (t != null) t.localScale = baseScale;
         }
+
+        private readonly Dictionary<Transform, Vector3> _baseScales = new Dictionary<Transform, Vector3>();
+
+        public static void PlaySquashStretch(Transform target, float strength = 0.16f, float duration = 0.24f)
+        {
+            if (target == null) return;
+            var dir = Ensure();
+            if (!dir._baseScales.TryGetValue(target, out Vector3 baseScale) || baseScale == Vector3.zero)
+            {
+                baseScale = target.localScale;
+                dir._baseScales[target] = baseScale;
+            }
+            dir.Run(target, SquashStretchRoutine(target, baseScale, strength, duration));
+        }
+
+        private static System.Collections.IEnumerator SquashStretchRoutine(Transform t, Vector3 baseScale, float strength, float dur)
+        {
+            for (float e = 0f; e < dur; e += Time.unscaledDeltaTime)
+            {
+                if (t == null) yield break;
+                float u = e / dur;
+                float wave = Mathf.Cos(u * Mathf.PI * 2.5f) * Mathf.Exp(-u * 4.5f) * strength;
+                float sy = Mathf.Max(0.75f, 1f + wave);
+                float sxz = 1f / Mathf.Sqrt(sy);
+                t.localScale = new Vector3(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
+                yield return null;
+            }
+            if (t != null) t.localScale = baseScale;
+        }
     }
 }

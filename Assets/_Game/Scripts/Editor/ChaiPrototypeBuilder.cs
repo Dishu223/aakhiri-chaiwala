@@ -82,15 +82,12 @@ namespace ChaiThela.EditorTools
             navSurface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             navSurface.BuildNavMesh();
 
-            // Build the detailed stylized Starter Chai Thela on the northwest sidewalk corner!
-            Vector3 stallPos = new Vector3(-9.8f, 0.16f, 10.2f);
-            var thela = BuildThela(stallPos, 180f); // faces south toward the busy road crossroads!
+            // Build the Pro 3D Tier 1 Wooden Crate Starter Cart + 4-Tier Cart Fleet Pool (T2/T4/T3 buyable in [B] Workshop!)
+            Vector3 stallPos = GameplaySliceSceneTool.DefaultStallPos;
+            var thela = GameplaySliceSceneTool.BuildStarterFleetAndArrangeItems(stallPos, 180f);
 
-            // Build the brand-new ULTRA-DETAILED Flagship Multi-Shelf Advanced Thela straight across the crossroads!
-            ChaiThela.Advanced.AdvancedThelaBuilder.BuildAdvancedThela(new Vector3(-9.8f, 0.16f, -9.8f), 0f);
-
-            // Build temporary Testing Storage Room pavilion stocked with ALL Blender assets (open east lot, clear of buildings!)
-            ChaiThela.Sprint1.TestingStorageRoomBuilder.Build(null, new Vector3(44f, 0.16f, 0f));
+            // Build the well-arranged Nearby "Chai Godown & Asset Storeroom" right beside the starter corner!
+            ChaiThela.Sprint1.TestingStorageRoomBuilder.Build(null, GameplaySliceSceneTool.NearbyStoreroomPos);
 
             // Build Cleaning System & FX
             var cleaning = sys.AddComponent<CleaningSystem>();

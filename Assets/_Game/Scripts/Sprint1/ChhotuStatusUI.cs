@@ -24,6 +24,13 @@ namespace ChaiThela.Sprint1
         private Text _timerText;
         private Image _progressFill;
         private bool _expanded = true;
+        private ChhotuHelperAI _cachedChhotu;
+        private float _nextFindTime;
+        private float _nextUiRefresh;
+        private string _lastHeader;
+        private string _lastOrder;
+        private string _lastTimer;
+        private float _lastFill = -1f;
 
         private void Awake()
         {
@@ -153,51 +160,87 @@ namespace ChaiThela.Sprint1
 
             // Hide during Main Menu
             bool hide = MainMenuUI.Instance != null && MainMenuUI.Instance.IsOpen;
-            if (_canvas != null) _canvas.enabled = !hide;
+            if (_canvas != null && _canvas.enabled == hide) _canvas.enabled = !hide;
             if (hide) return;
 
-            var ch = FindAnyObjectByType<ChhotuHelperAI>();
-            if (ch == null)
+            if (Time.unscaledTime < _nextUiRefresh) return;
+            _nextUiRefresh = Time.unscaledTime + 0.1f; // 10 Hz UI refresh (zero per-frame GC!)
+
+            if (_cachedChhotu == null && Time.unscaledTime >= _nextFindTime)
             {
-                if (_headerText != null) _headerText.text = "CHHOTU  ·  OFFLINE";
+                _cachedChhotu = FindAnyObjectByType<ChhotuHelperAI>();
+                _nextFindTime = Time.unscaledTime + 1.0f;
+            }
+
+            if (_cachedChhotu == null)
+            {
+                SetHeader("CHHOTU  ·  OFFLINE", GamePalette.UiBrass);
                 return;
             }
 
-            if (_headerText != null)
-            {
-                string roleStr = ch.CurrentRole.ToString().ToUpperInvariant();
-                _headerText.text = ch.CurrentRole == ChhotuRole.Pourer
-                    ? $"CHHOTU  ·  {roleStr} (ACTIVE)"
-                    : $"CHHOTU  ·  {roleStr}";
-                _headerText.color = ch.CurrentRole == ChhotuRole.Pourer ? GamePalette.Marigold : GamePalette.UiBrass;
-            }
+            var ch = _cachedChhotu;
+            string roleStr = ch.CurrentRole.ToString().ToUpperInvariant();
+            string header = ch.CurrentRole == ChhotuRole.Pourer
+                ? $"CHHOTU  ·  {roleStr} (ACTIVE)"
+                : $"CHHOTU  ·  {roleStr}";
+            SetHeader(header, ch.CurrentRole == ChhotuRole.Pourer ? GamePalette.Marigold : GamePalette.UiBrass);
 
             if (!_expanded) return;
 
-            if (_orderText != null) _orderText.text = ch.ActiveOrderSummary;
+            string order = ch.ActiveOrderSummary;
+            if (_orderText != null && order != _lastOrder)
+            {
+                _lastOrder = order;
+                _orderText.text = order;
+            }
 
             if (ch.HasBulkOrder)
             {
-                float p = ch.BulkOrderProgress01;
-                if (_timerText != null) _timerText.text = $"Bulk progress: {Mathf.RoundToInt(p * 100f)}%";
-                if (_progressFill != null) _progressFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(p), 1f);
+                float p = Mathf.Clamp01(ch.BulkOrderProgress01);
+                SetTimer($"Bulk progress: {Mathf.RoundToInt(p * 100f)}%");
+                SetProgress(p, GamePalette.UiBrass);
             }
             else
             {
-                float p = ch.TaskProgress01;
+                float p = Mathf.Clamp01(ch.TaskProgress01);
                 int secs = Mathf.CeilToInt(ch.TaskSecondsRemaining);
-                if (_timerText != null)
-                {
-                    _timerText.text = ch.CurrentRole == ChhotuRole.Pourer
-                        ? $"Pouring order · {secs}s left"
-                        : $"Next {ch.CurrentRole} task · {secs}s";
-                }
-                if (_progressFill != null)
-                {
-                    _progressFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(p), 1f);
-                    _progressFill.color = ch.CurrentRole == ChhotuRole.Pourer ? GamePalette.UiSage : GamePalette.UiBrass;
-                }
+                string timer = ch.CurrentRole == ChhotuRole.Pourer
+                    ? $"Pouring order · {secs}s left"
+                    : $"Next {ch.CurrentRole} task · {secs}s";
+                SetTimer(timer);
+                SetProgress(p, ch.CurrentRole == ChhotuRole.Pourer ? GamePalette.UiSage : GamePalette.UiBrass);
             }
+        }
+
+        private void SetHeader(string text, Color col)
+        {
+            if (_headerText == null) return;
+            if (text != _lastHeader)
+            {
+                _lastHeader = text;
+                _headerText.text = text;
+            }
+            if (_headerText.color != col) _headerText.color = col;
+        }
+
+        private void SetTimer(string text)
+        {
+            if (_timerText != null && text != _lastTimer)
+            {
+                _lastTimer = text;
+                _timerText.text = text;
+            }
+        }
+
+        private void SetProgress(float p, Color col)
+        {
+            if (_progressFill == null) return;
+            if (Mathf.Abs(p - _lastFill) > 0.005f)
+            {
+                _lastFill = p;
+                _progressFill.rectTransform.anchorMax = new Vector2(p, 1f);
+            }
+            if (_progressFill.color != col) _progressFill.color = col;
         }
     }
 }

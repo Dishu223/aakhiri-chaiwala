@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ChaiThela.Core
@@ -91,6 +93,58 @@ namespace ChaiThela.Core
         }
 
         private static Shader _toonShader;
+        private static Shader _urpLitShader;
+
+        private struct ToonMatKey : IEquatable<ToonMatKey>
+        {
+            public readonly Color32 BaseCol;
+            public readonly Color32 Emissive;
+            public readonly short Rim;
+            public readonly short Spec;
+            public readonly short Outline;
+
+            public ToonMatKey(Color baseCol, float rim, float spec, float outline, Color? emissive)
+            {
+                BaseCol = baseCol;
+                Emissive = emissive ?? Color.black;
+                Rim = (short)Mathf.RoundToInt(rim * 1000f);
+                Spec = (short)Mathf.RoundToInt(spec * 1000f);
+                Outline = (short)Mathf.RoundToInt(outline * 10000f);
+            }
+
+            public bool Equals(ToonMatKey o) =>
+                BaseCol.r == o.BaseCol.r && BaseCol.g == o.BaseCol.g && BaseCol.b == o.BaseCol.b && BaseCol.a == o.BaseCol.a &&
+                Emissive.r == o.Emissive.r && Emissive.g == o.Emissive.g && Emissive.b == o.Emissive.b &&
+                Rim == o.Rim && Spec == o.Spec && Outline == o.Outline;
+
+            public override bool Equals(object obj) => obj is ToonMatKey o && Equals(o);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int h = (BaseCol.r << 24) | (BaseCol.g << 16) | (BaseCol.b << 8) | BaseCol.a;
+                    h = (h * 397) ^ ((Emissive.r << 16) | (Emissive.g << 8) | Emissive.b);
+                    h = (h * 397) ^ Rim;
+                    h = (h * 397) ^ Spec;
+                    h = (h * 397) ^ Outline;
+                    return h;
+                }
+            }
+        }
+
+        private static readonly Dictionary<ToonMatKey, Material> _toonCache = new Dictionary<ToonMatKey, Material>(128);
+        private static readonly Dictionary<uint, Material> _transCache = new Dictionary<uint, Material>(32);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCaches()
+        {
+            _toonCache.Clear();
+            _transCache.Clear();
+            _toonShader = null;
+            _urpLitShader = null;
+        }
+
         public static Shader GetToonShader()
         {
             if (_toonShader == null)
@@ -100,10 +154,28 @@ namespace ChaiThela.Core
             return _toonShader;
         }
 
+        private static Shader GetUrpLitShader()
+        {
+            if (_urpLitShader == null)
+                _urpLitShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            return _urpLitShader;
+        }
+
         public static Material MakeToon(string name, Color baseColor, float rimStrength = 0.22f, float specStrength = 0.1f, float outlineWidth = 0.0038f, Color? emission = null)
         {
+            var key = new ToonMatKey(baseColor, rimStrength, specStrength, outlineWidth, emission);
+            if (_toonCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            var mat = MakeToonUnique(name, baseColor, rimStrength, specStrength, outlineWidth, emission);
+            _toonCache[key] = mat;
+            return mat;
+        }
+
+        public static Material MakeToonUnique(string name, Color baseColor, float rimStrength = 0.22f, float specStrength = 0.1f, float outlineWidth = 0.0038f, Color? emission = null)
+        {
             Shader s = GetToonShader();
-            var mat = new Material(s) { name = name };
+            var mat = new Material(s) { name = name, enableInstancing = true };
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
             if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", ShadowIndigo);
             if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", WarmBulbGlow);
@@ -118,16 +190,23 @@ namespace ChaiThela.Core
 
         public static Material MakeLitTransparent(string name, Color color)
         {
-            Shader s = Shader.Find("Universal Render Pipeline/Lit");
-            var mat = new Material(s) { name = name };
+            Color32 c32 = color;
+            uint key = ((uint)c32.r << 24) | ((uint)c32.g << 16) | ((uint)c32.b << 8) | c32.a;
+            if (_transCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            Shader s = GetUrpLitShader();
+            var mat = new Material(s) { name = name, enableInstancing = true };
             mat.SetColor("_BaseColor", color);
             mat.SetFloat("_Surface", 1f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.SetFloat("_Blend", 0f);
             mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             mat.SetFloat("_ZWrite", 0f);
             mat.SetOverrideTag("RenderType", "Transparent");
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            _transCache[key] = mat;
             return mat;
         }
     }

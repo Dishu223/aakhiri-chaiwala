@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 976672e3c83ace94a96767b5991e27bf, type: 3}
+  m_Name: Sub_MasalaChai
+  m_EditorClassIdentifier: Assembly-CSharp::ChaiThela.Systemic.SubstanceData
+  Id: masala_chai
+  DisplayName: Masala Chai
+  HinglishName: Chai
+  State: 1
+  Tags: 513
+  VisualColor: {r: 0.7529412, g: 0.4745098, b: 0.23137255, a: 1}
+  WeightPerUnitKg: 0.001
+  StandardPortionUnits: 150
+  IdealServeTempC: 82
+  RoomTempDecayPerMin: 0
+  CoolingRatePerMin: 4.5
+  RuinedByRainIfUncovered: 0
+  BasePriceINR: 20
+  WholesaleUnitCostINR: 4
+  PieceVisualPrefab: {fileID: 0}

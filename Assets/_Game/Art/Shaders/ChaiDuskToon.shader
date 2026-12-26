@@ -23,6 +23,27 @@ Shader "ChaiDusk/Toon"
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         LOD 200
 
+        // Shared UnityPerMaterial CBUFFER across all passes for URP SRP Batcher compatibility
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float4 _BaseMap_ST;
+                float4 _ShadowTint;
+                float4 _RimColor;
+                float4 _EmissionColor;
+                float4 _OutlineColor;
+                float _RimPower;
+                float _RimStrength;
+                float _BandMid;
+                float _BandHigh;
+                float _BandSmooth;
+                float _SpecStrength;
+                float _SpecSize;
+                float _OutlineWidth;
+            CBUFFER_END
+        ENDHLSL
+
         Pass
         {
             Name "ForwardLit"
@@ -44,25 +65,7 @@ Shader "ChaiDusk/Toon"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor;
-                float4 _BaseMap_ST;
-                float4 _ShadowTint;
-                float4 _RimColor;
-                float4 _EmissionColor;
-                float4 _OutlineColor;
-                float _RimPower;
-                float _RimStrength;
-                float _BandMid;
-                float _BandHigh;
-                float _BandSmooth;
-                float _SpecStrength;
-                float _SpecSize;
-                float _OutlineWidth;
-            CBUFFER_END
-
-            struct Attributes
+struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
@@ -165,25 +168,7 @@ Shader "ChaiDusk/Toon"
             #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor;
-                float4 _BaseMap_ST;
-                float4 _ShadowTint;
-                float4 _RimColor;
-                float4 _EmissionColor;
-                float4 _OutlineColor;
-                float _RimPower;
-                float _RimStrength;
-                float _BandMid;
-                float _BandHigh;
-                float _BandSmooth;
-                float _SpecStrength;
-                float _SpecSize;
-                float _OutlineWidth;
-            CBUFFER_END
-
-            struct Attributes
+struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
@@ -198,6 +183,12 @@ Shader "ChaiDusk/Toon"
             Varyings vertOutline(Attributes input)
             {
                 Varyings output;
+                if (_OutlineWidth <= 0.0001)
+                {
+                    output.positionCS = float4(2.0, 2.0, 2.0, 1.0);
+                    output.fogCoord = 0.0;
+                    return output;
+                }
                 float3 expandedOS = input.positionOS.xyz + normalize(input.normalOS) * _OutlineWidth;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(expandedOS);
                 output.positionCS = posInputs.positionCS;
@@ -207,7 +198,7 @@ Shader "ChaiDusk/Toon"
 
             half4 fragOutline(Varyings input) : SV_Target
             {
-                if (_OutlineWidth <= 0.0001) discard;
+                // Handled in vertOutline via clip-space collapse (preserves mobile TBDR Early-Z!)
                 half3 col = MixFog(_OutlineColor.rgb, input.fogCoord);
                 return half4(col, 1.0);
             }

@@ -33,6 +33,9 @@ namespace ChaiThela.Gameplay
         private bool _isSeated;
         private float _fallTimer;
         private bool _fallingToFlee;
+        private float _approachTotalTime;
+        private float _approachStuckTimer;
+        private Vector3 _lastApproachCheckPos;
 
         private HumanoidProceduralRig GetRig()
         {
@@ -79,7 +82,7 @@ namespace ChaiThela.Gameplay
             // Try claiming a nearby stool/chair so customers sit naturally!
             if (ThelaController.Instance != null)
             {
-                var seat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 5.2f);
+                var seat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 7.5f);
                 if (seat != null && seat.TryClaim(this))
                 {
                     _claimedSeat = seat;
@@ -95,9 +98,15 @@ namespace ChaiThela.Gameplay
             _agent.height = 1.72f;
             _agent.stoppingDistance = 0.25f;
 
+            if (!_agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit warpHit, 10f, NavMesh.AllAreas))
+                _agent.Warp(warpHit.position);
+
             if (_agent.isOnNavMesh)
                 _agent.SetDestination(_waitSpot);
 
+            _approachTotalTime = 0f;
+            _approachStuckTimer = 0f;
+            _lastApproachCheckPos = transform.position;
             State = CustomerState.Approaching;
         }
 
@@ -168,6 +177,7 @@ namespace ChaiThela.Gameplay
             _fallTimer = 0.55f;
             Audio.ProceduralAudioBank.Instance?.PlaySlapHit();
             UI.GameJuiceFX.Instance?.Shake(0.045f, 0.14f);
+            UI.GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.26f, 0.28f);
             UI.GameJuiceFX.Instance?.SpawnFloatingText("THUD!", GamePalette.UiVermilion, null, 26);
             EconomyDomain.Instance?.RaiseToast($"{Order?.CustomerName ?? "Customer"}: \"Arey! Meri kursi kheench li!\"", GamePalette.UiVermilion);
 
@@ -202,10 +212,16 @@ namespace ChaiThela.Gameplay
             int pay = Order.BasePriceINR;
             int tip = 0;
 
-            if (cup.Quality == BrewQuality.Bad || mismatches >= 3)
+            bool isBadServe = cup.Quality == BrewQuality.Bad || mismatches >= 3;
+            bool isPerfectServe = false;
+
+            if (isBadServe)
             {
                 pay = Mathf.Max(5, Mathf.RoundToInt(pay * 0.5f));
                 ProceduralAudioBank.Instance?.PlayBad();
+                UI.GameJuiceFX.Instance?.ResetCombo();
+                UI.GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.30f, 0.34f);
+                UI.GameJuiceFX.Instance?.Shake(0.032f, 0.14f);
                 EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName}: \"Thoda watery hai...\" (₹{pay})", GamePalette.UiVermilion);
             }
             else
@@ -220,7 +236,8 @@ namespace ChaiThela.Gameplay
                 if (cleanBonus > 0.78f) tip += 2;
                 if (cosmeticBonus > 0.55f) tip += 2;
 
-                if (cup.Quality == BrewQuality.Perfect && exact)
+                isPerfectServe = (cup.Quality == BrewQuality.Perfect && exact) || tip >= 10;
+                if (isPerfectServe)
                     ProceduralAudioBank.Instance?.PlayPerfect();
                 else
                     ProceduralAudioBank.Instance?.PlayCoin();
@@ -228,9 +245,12 @@ namespace ChaiThela.Gameplay
 
             EconomyDomain.Instance?.RecordSale(pay, tip, $"{Order.CustomerName}");
             ProceduralAudioBank.Instance?.PlayCashCascade();
-            UI.GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 1.45f);
+            Vector3 fxPos = transform.position + Vector3.up * 1.45f;
+            if (!isBadServe)
+            {
+                UI.GameJuiceFX.Instance?.RegisterServe(isPerfectServe, fxPos);
+            }
             UI.GameJuiceFX.Instance?.SpawnFloatingText(tip > 0 ? $"+₹{pay}  (+₹{tip} TIP!)" : $"+₹{pay}", tip >= 8 ? GamePalette.Marigold : GamePalette.MintFresh, new Vector2(0, 65), tip >= 8 ? 28 : 24);
-            if (tip >= 8) UI.GameJuiceFX.Instance?.Shake(0.03f, 0.14f);
             if (interactor != null)
                 interactor.ConsumeActiveHeld();
 
@@ -345,7 +365,7 @@ namespace ChaiThela.Gameplay
             // Also re-scan for a newly placed valid seat if standing while waiting!
             if (!_isSeated && _claimedSeat == null && State == CustomerState.WaitingOrder && ThelaController.Instance != null)
             {
-                var openSeat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 5.2f);
+                var openSeat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 7.5f);
                 if (openSeat != null && openSeat.TryClaim(this))
                 {
                     _claimedSeat = openSeat;
@@ -366,6 +386,8 @@ namespace ChaiThela.Gameplay
                     Order.RemainingSeconds -= Time.deltaTime;
                     if (Order.RemainingSeconds <= 0f)
                     {
+                        UI.GameJuiceFX.Instance?.ResetCombo();
+                        UI.GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.24f, 0.32f);
                         EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName} left impatiently!", GamePalette.UiVermilion);
                         LeaveStall();
                     }
@@ -451,12 +473,54 @@ namespace ChaiThela.Gameplay
 
             if (State == CustomerState.Approaching)
             {
-                // Always verify TRUE horizontal distance — NavMeshAgent.remainingDistance can temporarily report 0
-                // before a path finishes resolving, which previously caused customers to sit in mid-air 20m away!
+                _approachTotalTime += Time.deltaTime;
+                _approachStuckTimer += Time.deltaTime;
+
                 Vector2 myXZ = new Vector2(transform.position.x, transform.position.z);
                 Vector2 goalXZ = new Vector2(_waitSpot.x, _waitSpot.z);
                 float horizDist = Vector2.Distance(myXZ, goalXZ);
-                if (horizDist <= 0.78f)
+
+                // Stuck-approach watchdog: guarantees no customer ever stays stuck in COMING!
+                bool forceArrive = false;
+                if (_approachStuckTimer >= 2.0f)
+                {
+                    float moved = Vector3.Distance(transform.position, _lastApproachCheckPos);
+                    _lastApproachCheckPos = transform.position;
+                    _approachStuckTimer = 0f;
+
+                    if (moved < 0.14f)
+                    {
+                        if (horizDist <= 2.6f || _approachTotalTime >= 8.5f)
+                        {
+                            // Close enough or blocked too long: step cleanly to target/seat
+                            if (horizDist > 1.25f)
+                            {
+                                Vector3 targetPos = _claimedSeat != null && _claimedSeat.IsValidlyPlaced()
+                                    ? _claimedSeat.transform.position : _waitSpot;
+                                if (_agent != null && _agent.enabled && NavMesh.SamplePosition(targetPos, out NavMeshHit snapHit, 3f, NavMesh.AllAreas))
+                                    _agent.Warp(snapHit.position);
+                                else
+                                    transform.position = new Vector3(targetPos.x, transform.position.y, targetPos.z);
+                            }
+                            forceArrive = true;
+                        }
+                        else if (_agent != null)
+                        {
+                            if (!_agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit fixHit, 10f, NavMesh.AllAreas))
+                                _agent.Warp(fixHit.position);
+                            if (_agent.isOnNavMesh)
+                            {
+                                _agent.isStopped = false;
+                                if (NavMesh.SamplePosition(_waitSpot, out NavMeshHit destHit, 4f, NavMesh.AllAreas))
+                                    _agent.SetDestination(destHit.position);
+                                else
+                                    _agent.SetDestination(_waitSpot);
+                            }
+                        }
+                    }
+                }
+
+                if (horizDist <= 1.08f || forceArrive)
                 {
                     State = CustomerState.WaitingOrder;
                     if (_agent != null && _agent.enabled && _agent.isOnNavMesh) _agent.isStopped = true;
@@ -464,7 +528,7 @@ namespace ChaiThela.Gameplay
                     if (_claimedSeat != null && _claimedSeat.IsValidlyPlaced())
                     {
                         Vector2 seatXZ = new Vector2(_claimedSeat.transform.position.x, _claimedSeat.transform.position.z);
-                        if (Vector2.Distance(myXZ, seatXZ) <= 0.95f)
+                        if (Vector2.Distance(myXZ, seatXZ) <= 1.45f || forceArrive)
                         {
                             if (_agent != null && _agent.enabled) _agent.enabled = false;
                             transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);

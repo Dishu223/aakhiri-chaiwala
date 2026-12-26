@@ -15,7 +15,7 @@ namespace ChaiThela.Domain
         public static EconomyDomain Instance { get; private set; }
 
         [Header("Starting Test Economy (INR)")]
-        [SerializeField] private int startingCashINR = 50000; // ₹50,000 for testing stoves, cases & upgrades!
+        [SerializeField] private int startingCashINR = 350; // Realistic starter cash — serve chai to unlock shelves & new carts!
         [SerializeField] private int dailyRentINR = 150;
         [SerializeField] private int surgeryGoalINR = 150000;
 

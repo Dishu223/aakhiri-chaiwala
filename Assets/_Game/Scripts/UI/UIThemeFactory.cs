@@ -847,5 +847,30 @@ namespace ChaiThela.UI
             txt.rectTransform.offsetMax = new Vector2(-8, -2);
             return btn;
         }
+
+        private static Sprite _vignetteSprite;
+
+        public static Sprite GetVignetteSprite(int size = 128)
+        {
+            if (_vignetteSprite != null) return _vignetteSprite;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f - half) / half;
+                    float ny = (y + 0.5f - half) / half;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = Mathf.SmoothStep(0.45f, 1.08f, r);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _vignetteSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            return _vignetteSprite;
+        }
     }
 }

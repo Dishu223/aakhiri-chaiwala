@@ -219,16 +219,22 @@ namespace ChaiThela.Gameplay
             if (Stall == null || ActiveCustomers.Count >= MaxActiveCustomers) return;
 
             int slot = ActiveCustomers.Count;
-            Vector3 stallFront = Stall.transform.position + Stall.transform.forward * 1.95f;
-            Vector3 waitSpot = stallFront + Stall.transform.right * ((slot - 1) * 1.15f);
+            Vector3 stallFront = Stall.transform.position + Stall.transform.forward * 2.05f;
+            Vector3 waitSpot = stallFront + Stall.transform.right * ((slot - 1) * 1.20f);
+            float sideSign = (slot % 2 == 0) ? 1f : -1f;
             Vector3 spawnPos = immediate
-                ? waitSpot + Stall.transform.forward * 2.2f
-                : stallFront + Stall.transform.right * (UnityEngine.Random.value < 0.5f ? -18f : 18f);
-            Vector3 exitSpot = stallFront + Stall.transform.right * (UnityEngine.Random.value < 0.5f ? 22f : -22f);
+                ? waitSpot + Stall.transform.forward * 2.4f
+                : stallFront + Stall.transform.forward * 2.2f + Stall.transform.right * (sideSign * 10.5f);
+            Vector3 exitSpot = stallFront + Stall.transform.forward * 3.0f + Stall.transform.right * (-sideSign * 16f);
 
-            if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hitS, 6f, NavMesh.AllAreas)) spawnPos = hitS.position;
-            if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 4f, NavMesh.AllAreas)) waitSpot = hitW.position;
-            if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 6f, NavMesh.AllAreas)) exitSpot = hitE.position;
+            if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 6f, NavMesh.AllAreas)) waitSpot = hitW.position;
+            if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hitS, 10f, NavMesh.AllAreas))
+                spawnPos = hitS.position;
+            else if (NavMesh.SamplePosition(waitSpot + Stall.transform.forward * 3.5f, out NavMeshHit hitFallback, 8f, NavMesh.AllAreas))
+                spawnPos = hitFallback.position;
+            else
+                spawnPos = waitSpot + Stall.transform.forward * 2.5f;
+            if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 10f, NavMesh.AllAreas)) exitSpot = hitE.position;
 
             string[] maleKeys =
             {

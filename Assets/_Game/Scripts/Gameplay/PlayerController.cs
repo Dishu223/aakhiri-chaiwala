@@ -57,6 +57,14 @@ namespace ChaiThela.Gameplay
         }
 
         public bool IsCursorFree => _cursorFree;
+        private float _fovPunchOffset;
+        private float _fovPunchDecay = 9f;
+
+        public void PunchFov(float deltaDegrees, float decaySpeed = 9f)
+        {
+            _fovPunchOffset = Mathf.Clamp(deltaDegrees, -6f, 8f);
+            _fovPunchDecay = Mathf.Max(2f, decaySpeed);
+        }
 
         private void Update()
         {
@@ -110,7 +118,8 @@ namespace ChaiThela.Gameplay
 
             // Subtle sprint FOV punch
             if (_cam != null)
-                _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, sprintHeld ? SprintFov : BaseFov, Time.deltaTime * 8f);
+                _fovPunchOffset = Mathf.Lerp(_fovPunchOffset, 0f, Time.unscaledDeltaTime * _fovPunchDecay);
+                _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, (sprintHeld ? SprintFov : BaseFov) + _fovPunchOffset, Time.unscaledDeltaTime * 12f);
 
             // Subtle head bob & crouch height
             float targetHeight = crouch ? CrouchEyeHeight : StandingEyeHeight;

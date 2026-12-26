@@ -346,6 +346,24 @@ namespace ChaiThela.UI
                 TrackFlashOverlay.color = new Color(flashCol.r, flashCol.g, flashCol.b, 0.65f);
             }
 
+            // Trigger screen-edge vignette, hitstop, and FOV punch for unmistakable brew feel!
+            if (quality == BrewQuality.Perfect)
+            {
+                GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.Marigold, 0.28f, 0.32f);
+                GameJuiceFX.Instance?.Hitstop(0.032f, 0.10f);
+                PlayerController.Instance?.PunchFov(2.8f);
+                GameJuiceFX.Instance?.Shake(0.025f, 0.12f);
+            }
+            else if (quality == BrewQuality.Good)
+            {
+                GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiSage, 0.16f, 0.24f);
+            }
+            else
+            {
+                GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.32f, 0.34f);
+                GameJuiceFX.Instance?.Shake(0.035f, 0.16f);
+            }
+
             // Fire gameplay callback immediately so brewing stays snappy & zero-latency
             var cb = _callback;
             _callback = null;

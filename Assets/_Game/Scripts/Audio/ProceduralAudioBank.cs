@@ -12,7 +12,9 @@ namespace ChaiThela.Audio
     {
         public static ProceduralAudioBank Instance { get; private set; }
 
-        private AudioSource _sfx;
+        private const int SfxPoolSize = 6;
+        private AudioSource[] _sfxPool;
+        private int _sfxPoolIdx;
         private AudioSource _boilLoop;
         private AudioSource _ambienceLoop;
 
@@ -33,10 +35,15 @@ namespace ChaiThela.Audio
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
 
-            _sfx = gameObject.AddComponent<AudioSource>();
-            _sfx.playOnAwake = false;
-            _sfx.spatialBlend = 0f;
-            _sfx.volume = 0.65f;
+            _sfxPool = new AudioSource[SfxPoolSize];
+            for (int i = 0; i < SfxPoolSize; i++)
+            {
+                var src = gameObject.AddComponent<AudioSource>();
+                src.playOnAwake = false;
+                src.spatialBlend = 0f;
+                src.volume = 0.65f;
+                _sfxPool[i] = src;
+            }
 
             _boilLoop = gameObject.AddComponent<AudioSource>();
             _boilLoop.loop = true;
@@ -88,6 +95,32 @@ namespace ChaiThela.Audio
             Play(_coinClip, 0.85f, 1.0f);
             Play(_bellClip, 0.45f, 1.45f);
         }
+        private static readonly int[] PentatonicSemitones = { 0, 2, 4, 7, 9, 12, 14, 16 };
+
+        public void PlaySnapPlace(bool snappedToSlot)
+        {
+            if (snappedToSlot)
+            {
+                Play(_clinkClip, 0.62f, 1.18f);
+                Play(_clickClip, 0.50f, 1.32f);
+            }
+            else
+            {
+                Play(_clickClip, 0.85f, 0.96f);
+            }
+        }
+
+        public void PlayComboChime(int comboCount)
+        {
+            int idx = Mathf.Clamp(comboCount - 1, 0, PentatonicSemitones.Length - 1);
+            float pitch = Mathf.Pow(2f, PentatonicSemitones[idx] / 12f);
+            Play(_coinClip, 0.72f, pitch);
+            if (comboCount >= 3)
+                Play(_bellClip, Mathf.Min(0.65f, 0.28f + comboCount * 0.06f), pitch * 0.75f);
+            if (comboCount >= 5)
+                Play(_perfectClip, 0.38f, Mathf.Clamp(0.95f + (comboCount - 5) * 0.04f, 0.95f, 1.25f));
+        }
+
         public void PlayRotateTick() => Play(_clickClip, 0.28f, 1.4f);
 
         public void SetBoiling(bool active, float intensity)
@@ -101,9 +134,11 @@ namespace ChaiThela.Audio
 
         private void Play(AudioClip clip, float vol, float pitch)
         {
-            if (clip == null || _sfx == null) return;
-            _sfx.pitch = pitch;
-            _sfx.PlayOneShot(clip, vol);
+            if (clip == null || _sfxPool == null) return;
+            var src = _sfxPool[_sfxPoolIdx];
+            _sfxPoolIdx = (_sfxPoolIdx + 1) % SfxPoolSize;
+            src.pitch = pitch;
+            src.PlayOneShot(clip, vol);
         }
 
         private AudioClip MakeTone(string name, float dur, float f0, float f1, float decay, float amp)

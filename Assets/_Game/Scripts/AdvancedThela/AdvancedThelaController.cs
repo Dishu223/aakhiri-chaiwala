@@ -52,6 +52,8 @@ namespace ChaiThela.Advanced
         private Quaternion _leftDoorBaseRot;
         private Quaternion _rightDoorBaseRot;
         private bool _doorRotCaptured;
+        private static readonly int IdEmissionColor = Shader.PropertyToID("_EmissionColor");
+        private MaterialPropertyBlock _bulbMpb;
         private Transform _pusher;
         private Vector3 _lastPos;
         private float _pushCooldown;
@@ -293,14 +295,15 @@ namespace ChaiThela.Advanced
                     RoofLights[i].enabled = LightsOn;
             }
 
+            if (_bulbMpb == null) _bulbMpb = new MaterialPropertyBlock();
+            Color targetEmission = LightsOn ? BulbOnEmission : BulbOffEmission;
             for (int i = 0; i < BulbRenderers.Count; i++)
             {
                 var r = BulbRenderers[i];
                 if (r == null) continue;
-                var mat = r.sharedMaterial;
-                if (mat == null) continue;
-                if (mat.HasProperty("_EmissionColor"))
-                    mat.SetColor("_EmissionColor", LightsOn ? BulbOnEmission : BulbOffEmission);
+                r.GetPropertyBlock(_bulbMpb);
+                _bulbMpb.SetColor(IdEmissionColor, targetEmission);
+                r.SetPropertyBlock(_bulbMpb);
             }
         }
 
@@ -322,12 +325,18 @@ namespace ChaiThela.Advanced
                 if (LeftDoorPivot != null)
                 {
                     Quaternion targetL = _leftDoorBaseRot * Quaternion.Euler(0f, DoorsOpen ? 102f : 0f, 0f);
-                    LeftDoorPivot.localRotation = Quaternion.Slerp(LeftDoorPivot.localRotation, targetL, speed);
+                    if (Quaternion.Angle(LeftDoorPivot.localRotation, targetL) > 0.1f)
+                        LeftDoorPivot.localRotation = Quaternion.Slerp(LeftDoorPivot.localRotation, targetL, speed);
+                    else if (LeftDoorPivot.localRotation != targetL)
+                        LeftDoorPivot.localRotation = targetL;
                 }
                 if (RightDoorPivot != null)
                 {
                     Quaternion targetR = _rightDoorBaseRot * Quaternion.Euler(0f, DoorsOpen ? -102f : 0f, 0f);
-                    RightDoorPivot.localRotation = Quaternion.Slerp(RightDoorPivot.localRotation, targetR, speed);
+                    if (Quaternion.Angle(RightDoorPivot.localRotation, targetR) > 0.1f)
+                        RightDoorPivot.localRotation = Quaternion.Slerp(RightDoorPivot.localRotation, targetR, speed);
+                    else if (RightDoorPivot.localRotation != targetR)
+                        RightDoorPivot.localRotation = targetR;
                 }
             }
 

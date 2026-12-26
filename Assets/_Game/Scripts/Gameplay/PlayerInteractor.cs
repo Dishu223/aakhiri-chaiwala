@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using ChaiThela.Core;
+using ChaiThela.Systemic;
 using ChaiThela.Domain;
 using ChaiThela.Audio;
 
@@ -59,6 +60,7 @@ namespace ChaiThela.Gameplay
         private float _placeYawOffset;
         private float _ghostBottomOffset;
         private SnapAnchor _activeSnapAnchor;
+        private SnapShelfSlot _activeShelfSlot;
 
         // Hold [R] stack picker timer
         private float _rHoldTimer;
@@ -107,6 +109,15 @@ namespace ChaiThela.Gameplay
 
         public void Grab(GrabbableItem item)
         {
+            if (item != null)
+            {
+                var placeable = item.GetComponent<PlaceableItem>();
+                if (placeable != null)
+                {
+                    if (placeable.CurrentShelfSlot != null) placeable.CurrentShelfSlot.ClearSlot();
+                    if (placeable.CurrentFreeSurface != null) placeable.CurrentFreeSurface.RemoveItem(placeable);
+                }
+            }
             if (item == null) return;
 
             if (item.IsStackableEmptyCup && item is CupItem incoming && !incoming.IsFilled)
@@ -190,7 +201,10 @@ namespace ChaiThela.Gameplay
             }
             if (_placementBlocked)
             {
-                EconomyDomain.Instance?.RaiseToast("Blocked by another object! Move or rotate [Z/X].", GamePalette.UiVermilion);
+                string blockMsg = (_lastPlaceSurface != null && _lastPlaceSurface.GetComponentInParent<AttachableShelf>() != null)
+                    ? "Shelf full or wrong shelf type! (Cases need an empty Big Shelf)"
+                    : "Blocked by another object! Move or rotate [Z/X].";
+                EconomyDomain.Instance?.RaiseToast(blockMsg, GamePalette.UiVermilion);
                 return;
             }
 
@@ -210,7 +224,37 @@ namespace ChaiThela.Gameplay
                 }
             }
 
+            if (_activeShelfSlot != null)
+            {
+                var placeable = item.GetComponent<PlaceableItem>();
+                var slot = _activeShelfSlot;
+                _activeShelfSlot = null;
+            ChaiThela.Effects.SnapGlowRingVFX.HideHoverRing();
+                item.PlaceAt(slot.transform.position, slot.transform.rotation, slot.transform, true);
+                if (placeable != null) slot.SnapItem(placeable);
+                ProceduralAudioBank.Instance?.PlaySnapPlace(true);
+                ChaiThela.Effects.ProceduralAnimDirector.PlaySquashStretch(item.transform, 0.22f, 0.26f);
+                ChaiThela.Effects.SnapGlowRingVFX.HideHoverRing();
+                ChaiThela.Effects.SnapGlowRingVFX.PlaySnapLockPulse(slot.transform.position, GamePalette.Marigold, slot.ExclusiveForDisplayCase ? 0.52f : 0.24f);
+                ChaiThela.UI.GameJuiceFX.Instance?.BurstGoldAt(slot.transform.position + Vector3.up * 0.10f);
+                EconomyDomain.Instance?.RaiseToast($"Snapped {item.DisplayName} -> {slot.SlotLabel}", GamePalette.UiSage);
+                return;
+            }
+
+            if (newParent == null && _lastPlaceSurface != null)
+            {
+                var modThela = _lastPlaceSurface.GetComponentInParent<ThelaLoadAndWobbleController>();
+                if (modThela != null) newParent = modThela.transform;
+            }
+
             item.PlaceAt(_lastValidPlacePos, _lastValidPlaceRot, newParent, true);
+            if (_lastPlaceSurface != null)
+            {
+                var freeSurf = _lastPlaceSurface.GetComponent<FreePlaceSurface>() ?? _lastPlaceSurface.GetComponentInParent<FreePlaceSurface>();
+                var placeable = item.GetComponent<PlaceableItem>();
+                if (freeSurf != null && placeable != null)
+                    freeSurf.PlaceItem(placeable, _lastValidPlacePos, _lastValidPlaceRot);
+            }
             if (_activeSnapAnchor != null)
             {
                 var burnerStove = _activeSnapAnchor.GetComponentInParent<ChaiThela.Advanced.MultiBurnerStove>();
@@ -359,6 +403,11 @@ namespace ChaiThela.Gameplay
             }
 
             // === ONLY [E] FOR INTERACTION! ===
+            if (kb.eKey.wasPressedThisFrame && _activeShelfSlot != null && ActiveHeld != null)
+            {
+                PlaceActiveAtPreview();
+                return;
+            }
             if (kb.eKey.wasPressedThisFrame && CurrentTarget != null)
             {
                 if (ChaiThela.Sprint1.ChhotuHelperAI.IsAnyPourerBusyAtThela && IsThelaCookingTarget(CurrentTarget))
@@ -382,6 +431,13 @@ namespace ChaiThela.Gameplay
                 var pg = targetPatila.GetComponent<GrabbableItem>();
                 if (pg != null && CanGrabItem(pg))
                     Grab(pg);
+            }
+            else if (disp == null && worldCupStack == null && CurrentTarget is Component targetComp && kb.rKey.wasPressedThisFrame)
+            {
+                // [R] picks up ANY existing station/prop (Dabba, Mortar, Stove, Soundbox, Bell, Case) to move onto shelves or new carts!
+                var grabbableStation = targetComp.GetComponent<GrabbableItem>() ?? targetComp.GetComponentInParent<GrabbableItem>();
+                if (grabbableStation != null && !grabbableStation.IsHeld && CanGrabItem(grabbableStation))
+                    Grab(grabbableStation);
             }
             else if (disp != null || worldCupStack != null)
             {
@@ -546,6 +602,8 @@ namespace ChaiThela.Gameplay
 
         private void ClearGhost()
         {
+            _activeShelfSlot = null;
+            ChaiThela.Effects.SnapGlowRingVFX.HideHoverRing();
             if (_ghostRoot != null) Destroy(_ghostRoot);
             _ghostRoot = null;
             _ghostSourceItem = null;
@@ -614,6 +672,31 @@ namespace ChaiThela.Gameplay
                 return;
             }
 
+            _activeShelfSlot = null;
+            ChaiThela.Effects.SnapGlowRingVFX.HideHoverRing();
+            var heldPlaceable = item.GetComponent<PlaceableItem>();
+            if (heldPlaceable != null)
+            {
+                var bestSlot = SnapShelfSlot.FindBestForAim(new Ray(RayOrigin.position, RayOrigin.forward), heldPlaceable, 4.8f, 0.48f);
+                if (bestSlot != null)
+                {
+                    EnsureGhostClonedFor(item);
+                    _activeShelfSlot = bestSlot;
+                    _activeSnapAnchor = null;
+                    _lastPlaceSurface = bestSlot.transform;
+                    _lastValidPlacePos = bestSlot.transform.position;
+                    _lastValidPlaceRot = bestSlot.transform.rotation;
+                    _ghostRoot.transform.position = _lastValidPlacePos;
+                    _ghostRoot.transform.rotation = _lastValidPlaceRot;
+                    _ghostRoot.SetActive(true);
+                    _hasValidPlacement = true;
+                    _placementBlocked = false;
+                    SetGhostMaterial(_ghostMatValid);
+                    ChaiThela.Effects.SnapGlowRingVFX.ShowHoverRing(bestSlot.transform.position, bestSlot.ExclusiveForDisplayCase ? 0.54f : 0.24f, GamePalette.Marigold);
+                    return;
+                }
+            }
+
             int hits = Physics.RaycastNonAlloc(RayOrigin.position, RayOrigin.forward, _hitBuf, 4.8f, ~0, QueryTriggerInteraction.Ignore);
             float closest = float.MaxValue;
             bool found = false;
@@ -668,6 +751,17 @@ namespace ChaiThela.Gameplay
             Vector3 checkCenter = validHit.point + Vector3.up * (halfExt.y + 0.03f);
             int overlapCount = Physics.OverlapBoxNonAlloc(checkCenter, halfExt, _overlapBuf, _lastValidPlaceRot, ~0, QueryTriggerInteraction.Ignore);
             bool blocked = false;
+            // Never allow free-stacking raw items on top of an AttachableShelf or an already-slotted shelf item!
+            if (validHit.collider.GetComponentInParent<AttachableShelf>() != null)
+            {
+                blocked = true;
+            }
+            else
+            {
+                var hitPlaceable = validHit.collider.GetComponentInParent<PlaceableItem>();
+                if (hitPlaceable != null && hitPlaceable.CurrentShelfSlot != null)
+                    blocked = true;
+            }
             for (int i = 0; i < overlapCount; i++)
             {
                 var c = _overlapBuf[i];

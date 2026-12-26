@@ -7,6 +7,7 @@ namespace ChaiThela.Gameplay
     /// Marks a Plastic Stool, Folding Chair, or Bench as a valid customer seat.
     /// Strict ground & upright placement checks guarantee customers NEVER sit in midair
     /// or on a tipped/held stool — and knocking a seat out from under someone makes them fall & flee!
+    /// Optimized: caches GrabbableItem in Awake() and uses sqrMagnitude in FindNearestFree().
     /// </summary>
     public class SeatSpot : MonoBehaviour
     {
@@ -15,6 +16,13 @@ namespace ChaiThela.Gameplay
         public float SeatHeight = 0.42f;
         public CustomerAgent Occupant { get; private set; }
         public bool IsAvailable => Occupant == null && IsValidlyPlaced();
+
+        private GrabbableItem _grabbable;
+
+        private void Awake()
+        {
+            _grabbable = GetComponent<GrabbableItem>();
+        }
 
         private void OnEnable()
         {
@@ -30,8 +38,7 @@ namespace ChaiThela.Gameplay
 
         public bool IsValidlyPlaced()
         {
-            var g = GetComponent<GrabbableItem>();
-            if (g != null && g.IsHeld) return false;
+            if (_grabbable != null && _grabbable.IsHeld) return false;
             // Must be upright (not tipped sideways or upside down!)
             if (Vector3.Dot(transform.up, Vector3.up) < 0.85f) return false;
             // Must be resting cleanly near sidewalk/road level (never floating in midair or atop thela!)
@@ -65,15 +72,15 @@ namespace ChaiThela.Gameplay
         public static SeatSpot FindNearestFree(Vector3 nearPos, float maxDist)
         {
             SeatSpot best = null;
-            float bestD = maxDist;
+            float bestDSqr = maxDist * maxDist;
             for (int i = 0; i < AllSeats.Count; i++)
             {
                 var s = AllSeats[i];
                 if (s == null || !s.IsAvailable) continue;
-                float d = Vector3.Distance(s.transform.position, nearPos);
-                if (d < bestD)
+                float dSqr = (s.transform.position - nearPos).sqrMagnitude;
+                if (dSqr < bestDSqr)
                 {
-                    bestD = d;
+                    bestDSqr = dSqr;
                     best = s;
                 }
             }

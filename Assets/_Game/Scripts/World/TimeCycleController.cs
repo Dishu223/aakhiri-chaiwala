@@ -28,6 +28,52 @@ namespace ChaiThela.World
 
         public event Action<int> OnNewDay;
 
+        private float _lastAppliedHour = -999f;
+
+        private static readonly Color ColDawnTop      = GamePalette.Hex("#354A75");
+        private static readonly Color ColMorningTop   = GamePalette.Hex("#3E70A8");
+        private static readonly Color ColDawnHoriz    = GamePalette.Hex("#F7A668");
+        private static readonly Color ColMorningHoriz = GamePalette.Hex("#F4DCBA");
+        private static readonly Color ColDawnSun      = GamePalette.Hex("#FFB673");
+        private static readonly Color ColMorningSun   = GamePalette.Hex("#FFF0CF");
+        private static readonly Color ColDawnFog      = GamePalette.Hex("#D9A682");
+        private static readonly Color ColMorningFog   = GamePalette.Hex("#DFD2BE");
+        private static readonly Color ColDawnAmb      = GamePalette.Hex("#7D7690");
+        private static readonly Color ColMorningAmb   = GamePalette.Hex("#8E9AAF");
+
+        private static readonly Color ColDayTop       = GamePalette.Hex("#3A73AD");
+        private static readonly Color ColDayHoriz     = GamePalette.Hex("#F0DEC2");
+        private static readonly Color ColDaySun       = GamePalette.Hex("#FFF1D0");
+        private static readonly Color ColDayFog       = GamePalette.Hex("#E3D5BD");
+        private static readonly Color ColDayAmb       = GamePalette.Hex("#99A5B8");
+
+        private static readonly Color ColDuskEndTop   = GamePalette.Hex("#1F2A4D");
+        private static readonly Color ColDuskStartH   = GamePalette.Hex("#F5C17A");
+        private static readonly Color ColDuskEndH     = GamePalette.Hex("#E06D4C");
+        private static readonly Color ColDuskStartSun = GamePalette.Hex("#FFDA94");
+        private static readonly Color ColDuskEndSun   = GamePalette.Hex("#FF8A4C");
+        private static readonly Color ColDuskStartFog = GamePalette.Hex("#E0B387");
+        private static readonly Color ColDuskEndFog   = GamePalette.Hex("#3A314A");
+        private static readonly Color ColDuskStartAmb = GamePalette.Hex("#8F8291");
+        private static readonly Color ColDuskEndAmb   = GamePalette.Hex("#3B3A57");
+
+        private static readonly Color ColNightTop     = GamePalette.Hex("#0E1428");
+        private static readonly Color ColNightHoriz   = GamePalette.Hex("#212642");
+        private static readonly Color ColNightSun     = GamePalette.Hex("#8FA4D6");
+        private static readonly Color ColNightFog     = GamePalette.Hex("#1A1F33");
+        private static readonly Color ColNightAmb     = GamePalette.Hex("#262B45");
+        private static readonly Color ColMoonLight    = GamePalette.Hex("#9EB4E4");
+        private static readonly Color ColMoonSky      = GamePalette.Hex("#DCE6FA");
+
+        private static readonly int IdTopColor     = Shader.PropertyToID("_TopColor");
+        private static readonly int IdHorizonColor = Shader.PropertyToID("_HorizonColor");
+        private static readonly int IdBottomColor  = Shader.PropertyToID("_BottomColor");
+        private static readonly int IdSunColor     = Shader.PropertyToID("_SunColor");
+        private static readonly int IdMoonColor    = Shader.PropertyToID("_MoonColor");
+        private static readonly int IdSunDir       = Shader.PropertyToID("_SunDir");
+        private static readonly int IdMoonDir      = Shader.PropertyToID("_MoonDir");
+        private static readonly int IdNightFactor  = Shader.PropertyToID("_NightFactor");
+
         private void Awake()
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
@@ -48,7 +94,8 @@ namespace ChaiThela.World
                 EconomyDomain.Instance?.EndOfDaySettlement();
                 OnNewDay?.Invoke(CurrentDay);
             }
-            ApplyLighting();
+            if (Mathf.Abs(timeOfDayHours - _lastAppliedHour) >= 0.004f)
+                ApplyLighting();
         }
 
         public void SetTimeSpeed(float minutesPerSec) => inGameMinutesPerRealSecond = Mathf.Max(0f, minutesPerSec);
@@ -109,12 +156,11 @@ namespace ChaiThela.World
         public void ApplyLighting()
         {
             float t = timeOfDayHours;
+            _lastAppliedHour = t;
 
-            // True 360-degree vertical solar arc:
-            // 6 AM = East (+X, Y=0) -> 12 PM = Overhead (Y=+1) -> 6 PM = West (-X, Y=0) -> 12 AM = Below (Y=-1)
             float angleRad = ((t - 6f) / 24f) * Mathf.PI * 2f;
             Vector3 sunDir = new Vector3(Mathf.Cos(angleRad), Mathf.Sin(angleRad), -0.32f).normalized;
-            Vector3 moonDir = -sunDir; // Exact opposite side of the sky!
+            Vector3 moonDir = -sunDir;
 
             float nightFactor = Mathf.Clamp01(Mathf.InverseLerp(0.12f, -0.20f, sunDir.y));
 
@@ -124,60 +170,60 @@ namespace ChaiThela.World
             if (t >= 5.5f && t < 8.5f)
             {
                 float k = Mathf.InverseLerp(5.5f, 8.5f, t);
-                topCol = Color.Lerp(GamePalette.Hex("#354A75"), GamePalette.Hex("#3E70A8"), k);
-                horizonCol = Color.Lerp(GamePalette.Hex("#F7A668"), GamePalette.Hex("#F4DCBA"), k);
-                sunCol = Color.Lerp(GamePalette.Hex("#FFB673"), GamePalette.Hex("#FFF0CF"), k);
+                topCol = Color.Lerp(ColDawnTop, ColMorningTop, k);
+                horizonCol = Color.Lerp(ColDawnHoriz, ColMorningHoriz, k);
+                sunCol = Color.Lerp(ColDawnSun, ColMorningSun, k);
                 sunIntensity = Mathf.Lerp(0.75f, 1.35f, k);
-                fogCol = Color.Lerp(GamePalette.Hex("#D9A682"), GamePalette.Hex("#DFD2BE"), k);
-                ambCol = Color.Lerp(GamePalette.Hex("#7D7690"), GamePalette.Hex("#8E9AAF"), k);
+                fogCol = Color.Lerp(ColDawnFog, ColMorningFog, k);
+                ambCol = Color.Lerp(ColDawnAmb, ColMorningAmb, k);
             }
             else if (t >= 8.5f && t < 15.8f)
             {
-                topCol = GamePalette.Hex("#3A73AD");
-                horizonCol = GamePalette.Hex("#F0DEC2");
-                sunCol = GamePalette.Hex("#FFF1D0");
+                topCol = ColDayTop;
+                horizonCol = ColDayHoriz;
+                sunCol = ColDaySun;
                 sunIntensity = 1.45f;
-                fogCol = GamePalette.Hex("#E3D5BD");
-                ambCol = GamePalette.Hex("#99A5B8");
+                fogCol = ColDayFog;
+                ambCol = ColDayAmb;
             }
             else if (t >= 15.8f && t < 19.3f)
             {
                 float k = Mathf.InverseLerp(15.8f, 19.3f, t);
-                topCol = Color.Lerp(GamePalette.Hex("#3A73AD"), GamePalette.Hex("#1F2A4D"), k);
-                horizonCol = Color.Lerp(GamePalette.Hex("#F5C17A"), GamePalette.Hex("#E06D4C"), k);
-                sunCol = Color.Lerp(GamePalette.Hex("#FFDA94"), GamePalette.Hex("#FF8A4C"), k);
+                topCol = Color.Lerp(ColDayTop, ColDuskEndTop, k);
+                horizonCol = Color.Lerp(ColDuskStartH, ColDuskEndH, k);
+                sunCol = Color.Lerp(ColDuskStartSun, ColDuskEndSun, k);
                 sunIntensity = Mathf.Lerp(1.35f, 0.35f, k);
-                fogCol = Color.Lerp(GamePalette.Hex("#E0B387"), GamePalette.Hex("#3A314A"), k);
-                ambCol = Color.Lerp(GamePalette.Hex("#8F8291"), GamePalette.Hex("#3B3A57"), k);
+                fogCol = Color.Lerp(ColDuskStartFog, ColDuskEndFog, k);
+                ambCol = Color.Lerp(ColDuskStartAmb, ColDuskEndAmb, k);
             }
             else
             {
-                topCol = GamePalette.Hex("#0E1428");
-                horizonCol = GamePalette.Hex("#212642");
-                sunCol = GamePalette.Hex("#8FA4D6");
+                topCol = ColNightTop;
+                horizonCol = ColNightHoriz;
+                sunCol = ColNightSun;
                 sunIntensity = 0.28f;
-                fogCol = GamePalette.Hex("#1A1F33");
-                ambCol = GamePalette.Hex("#262B45");
+                fogCol = ColNightFog;
+                ambCol = ColNightAmb;
             }
 
             if (SunLight != null)
             {
                 Vector3 activeLightDir = sunDir.y >= 0f ? sunDir : moonDir;
                 SunLight.transform.rotation = Quaternion.LookRotation(-activeLightDir, Vector3.up);
-                SunLight.color = sunDir.y >= 0f ? sunCol : GamePalette.Hex("#9EB4E4");
+                SunLight.color = sunDir.y >= 0f ? sunCol : ColMoonLight;
                 SunLight.intensity = sunIntensity;
             }
 
             if (SkyMaterial != null)
             {
-                SkyMaterial.SetColor("_TopColor", topCol);
-                SkyMaterial.SetColor("_HorizonColor", horizonCol);
-                SkyMaterial.SetColor("_BottomColor", fogCol * 0.6f);
-                SkyMaterial.SetColor("_SunColor", sunCol);
-                SkyMaterial.SetColor("_MoonColor", GamePalette.Hex("#DCE6FA"));
-                SkyMaterial.SetVector("_SunDir", sunDir);
-                SkyMaterial.SetVector("_MoonDir", moonDir);
-                SkyMaterial.SetFloat("_NightFactor", nightFactor);
+                SkyMaterial.SetColor(IdTopColor, topCol);
+                SkyMaterial.SetColor(IdHorizonColor, horizonCol);
+                SkyMaterial.SetColor(IdBottomColor, fogCol * 0.6f);
+                SkyMaterial.SetColor(IdSunColor, sunCol);
+                SkyMaterial.SetColor(IdMoonColor, ColMoonSky);
+                SkyMaterial.SetVector(IdSunDir, sunDir);
+                SkyMaterial.SetVector(IdMoonDir, moonDir);
+                SkyMaterial.SetFloat(IdNightFactor, nightFactor);
             }
 
             RenderSettings.ambientLight = ambCol;

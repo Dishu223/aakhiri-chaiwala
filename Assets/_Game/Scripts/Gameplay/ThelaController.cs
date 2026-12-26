@@ -49,6 +49,12 @@ namespace ChaiThela.Gameplay
 
         public event Action OnCosmeticsChanged;
 
+        public void RegisterAsActiveInstance()
+        {
+            Instance = this;
+            _lastPos = transform.position;
+        }
+
         public void SetMasterLights(bool on)
         {
             MasterLightsOn = on;
