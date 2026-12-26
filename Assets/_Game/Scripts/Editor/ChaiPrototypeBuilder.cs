@@ -793,13 +793,18 @@ namespace ChaiThela.EditorTools
             pg.HeldLocalRot = new Vector3(10, 0, 0);
             BlenderAssetIntegrator.TryAttachByKey(pipe, "WaterPipe", new Vector3(0f, -0.10f, 0f), Vector3.zero, 0.36f, false, true);
 
-            // Street Dustbin (interactive!)
-            var bin = ProceduralMeshFactory.MakePrimitive("Prop_Dustbin", PrimitiveType.Cylinder,
-                GamePalette.MakeToon("Mat_Bin", GamePalette.PlasticBlue),
-                null, stallPos + new Vector3(1.85f, 0.28f, -0.3f), Vector3.zero, new Vector3(0.42f, 0.28f, 0.42f), true);
+            // Street Dustbin (interactive!) — unscaled root so VisualModel stays full height & grounded!
+            var bin = new GameObject("Prop_Dustbin");
+            bin.transform.position = stallPos + new Vector3(1.85f, 0f, -0.3f);
             bin.AddComponent<BlenderAssetSlot>().AssetName = "Prop_Dustbin";
+            ProceduralMeshFactory.MakePrimitive("FallbackBin", PrimitiveType.Cylinder,
+                GamePalette.MakeToon("Mat_Bin", GamePalette.PlasticBlue),
+                bin.transform, new Vector3(0f, 0.36f, 0f), Vector3.zero, new Vector3(0.42f, 0.36f, 0.42f));
+            var binCol = bin.AddComponent<BoxCollider>();
+            binCol.size = new Vector3(0.56f, 0.72f, 0.56f);
+            binCol.center = new Vector3(0f, 0.36f, 0f);
             bin.AddComponent<DustbinInteract>();
-            BlenderAssetIntegrator.TryAttachByKey(bin, "Dustbin", new Vector3(0f, -0.50f, 0f), Vector3.zero, 0.72f, true, true);
+            BlenderAssetIntegrator.TryAttachByKey(bin, "Dustbin", Vector3.zero, Vector3.zero, 0.72f, true, true);
         }
 
         private static void BuildPlasticStool(string name, Vector3 pos)
