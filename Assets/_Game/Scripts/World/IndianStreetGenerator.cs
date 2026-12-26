@@ -115,21 +115,22 @@ namespace ChaiThela.World
             // Roadside painted bollards & bus stop canopy
             BuildBusStop(root.transform, new Vector3(13.2f, 0.16f, 11.2f));
 
-            // Clean, properly oriented colorful Blender street props — exact -90 X correction on StreetLifePack meshes!
+            // Clean, upright Blender street props — +90 X cancels FBX's baked -90 X cleanly on StreetLifePack!
             PlaceStreetProp(root.transform, "CrossroadsSignpost", "CrossroadsSign", new Vector3(-7.6f, 0.16f, 7.6f), 45f, 2.8f, true);
-            PlaceStreetProp(root.transform, "StreetBench_NE", "Env_StreetBench_Desi", new Vector3(11.0f, 0.16f, 14.2f), 180f, 0.85f, true, true, new Vector3(-90f, 0f, 0f));
-            PlaceStreetProp(root.transform, "StreetBench_SW", "Env_StreetBench_Desi", new Vector3(-12.2f, 0.16f, -15.2f), 0f, 0.85f, true, true, new Vector3(-90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "StreetBench_NE", "Env_StreetBench_Desi", new Vector3(11.0f, 0.16f, 14.2f), 180f, 0.85f, true, true, new Vector3(90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "StreetBench_SW", "Env_StreetBench_Desi", new Vector3(-12.2f, 0.16f, -15.2f), 0f, 0.85f, true, true, new Vector3(90f, 0f, 0f));
             PlaceStreetProp(root.transform, "PostBox_SE", "Env_PostBox_Red", new Vector3(8.8f, 0.16f, -12.8f), -90f, 1.25f, true);
             PlaceStreetProp(root.transform, "PostBox_NW", "Env_PostBox_Red", new Vector3(-15.8f, 0.16f, 13.2f), 0f, 1.25f, true);
-            PlaceStreetProp(root.transform, "Planter_NW_A", "Env_Planter_Marigold", new Vector3(-11.8f, 0.16f, 10.6f), 15f, 0.90f, true, true, new Vector3(-90f, 0f, 0f));
-            PlaceStreetProp(root.transform, "Planter_NE_A", "Env_Planter_Marigold", new Vector3(9.6f, 0.16f, 11.2f), -20f, 0.90f, true, true, new Vector3(-90f, 0f, 0f));
-            PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "Prop_Chalkboard_ChaiMenu", new Vector3(-7.8f, 0.16f, 12.6f), 155f, 1.05f, true, true, new Vector3(-90f, 0f, 0f));
-            PlaceStreetProp(root.transform, "Cycle_Parked_A", "Prop_Cycle_Desi", new Vector3(-14.2f, 0.16f, 14.2f), 72f, 1.05f, true, true, new Vector3(-90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "Planter_NW_A", "Env_Planter_Marigold", new Vector3(-12.6f, 0.16f, 10.8f), 15f, 0.90f, true, true, new Vector3(90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "Planter_NE_A", "Env_Planter_Marigold", new Vector3(9.6f, 0.16f, 11.2f), -20f, 0.90f, true, true, new Vector3(90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "Prop_Chalkboard_ChaiMenu", new Vector3(-7.8f, 0.16f, 12.6f), 155f, 1.05f, true, true, new Vector3(90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "Cycle_Parked_A", "Prop_Cycle_Desi", new Vector3(-14.2f, 0.16f, 14.2f), 72f, 1.05f, true, true, new Vector3(90f, 0f, 0f));
             PlaceStreetProp(root.transform, "Scooter_Parked", "DeliveryScooter", new Vector3(-16.8f, 0.16f, 15.0f), 160f, 1.18f, true);
-            PlaceStreetProp(root.transform, "DoodhCan_Corner", "Prop_DoodhCan_Milk", new Vector3(-11.4f, 0.16f, 11.6f), 30f, 0.62f, true, true, new Vector3(-90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "DoodhCan_Corner", "Prop_DoodhCan_Milk", new Vector3(-11.9f, 0.16f, 11.8f), 30f, 0.62f, true, true, new Vector3(90f, 0f, 0f));
             PlaceStreetProp(root.transform, "Dustbin_Corner_SE", "Dustbin", new Vector3(9.0f, 0.16f, -9.2f), 0f, 0.78f, true);
             PlaceStreetProp(root.transform, "Dustbin_Corner_NE", "Dustbin", new Vector3(9.2f, 0.16f, 9.8f), 0f, 0.78f, true);
-            PlaceStreetProp(root.transform, "StreetGarland_NW_NE", "Env_Overhead_FairLights_Span", new Vector3(0f, 5.2f, 7.6f), 0f, 13.8f, false, false, new Vector3(-90f, 0f, 0f));
+            // Anchored cleanly between front-north streetlamps at (-8.2, 8.2) and (8.2, 8.2)
+            PlaceStreetProp(root.transform, "StreetGarland_NW_NE", "Env_Overhead_FairLights_Span", new Vector3(0f, 3.65f, 8.2f), 0f, 16.4f, false, false, new Vector3(90f, 0f, 0f));
 
             return root;
         }

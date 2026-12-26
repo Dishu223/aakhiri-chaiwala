@@ -16,8 +16,11 @@ namespace ChaiThela.Gameplay
         {
             public Renderer Rend;
             public Material Mat;
+            public bool IsToonOutline;
             public Color OutlineCol;
             public float OutlineWidth;
+            public Color EmissionCol;
+            public bool HadEmissionKeyword;
         }
 
         private GameObject _currentRoot;
@@ -25,6 +28,7 @@ namespace ChaiThela.Gameplay
 
         private static readonly int OutlineColorId = Shader.PropertyToID("_OutlineColor");
         private static readonly int OutlineWidthId = Shader.PropertyToID("_OutlineWidth");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         private void Awake()
         {
@@ -43,19 +47,38 @@ namespace ChaiThela.Gameplay
             for (int i = 0; i < renderers.Length; i++)
             {
                 var r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer) continue;
+                if (r == null || !r.enabled || r is ParticleSystemRenderer) continue;
                 var m = r.material;
-                if (m == null || !m.HasProperty(OutlineColorId) || !m.HasProperty(OutlineWidthId)) continue;
+                if (m == null) continue;
 
-                _saved.Add(new SavedState
+                if (m.HasProperty(OutlineColorId) && m.HasProperty(OutlineWidthId))
                 {
-                    Rend = r,
-                    Mat = m,
-                    OutlineCol = m.GetColor(OutlineColorId),
-                    OutlineWidth = m.GetFloat(OutlineWidthId)
-                });
-                m.SetColor(OutlineColorId, GamePalette.Marigold);
-                m.SetFloat(OutlineWidthId, Mathf.Max(0.0085f, m.GetFloat(OutlineWidthId) * 2.4f));
+                    _saved.Add(new SavedState
+                    {
+                        Rend = r,
+                        Mat = m,
+                        IsToonOutline = true,
+                        OutlineCol = m.GetColor(OutlineColorId),
+                        OutlineWidth = m.GetFloat(OutlineWidthId)
+                    });
+                    m.SetColor(OutlineColorId, GamePalette.Marigold);
+                    m.SetFloat(OutlineWidthId, Mathf.Max(0.0085f, m.GetFloat(OutlineWidthId) * 2.4f));
+                }
+                else if (m.HasProperty(EmissionColorId))
+                {
+                    // Warm subtle marigold rim glow for Blender FBX URP Lit materials!
+                    bool hadKw = m.IsKeywordEnabled("_EMISSION");
+                    _saved.Add(new SavedState
+                    {
+                        Rend = r,
+                        Mat = m,
+                        IsToonOutline = false,
+                        EmissionCol = m.GetColor(EmissionColorId),
+                        HadEmissionKeyword = hadKw
+                    });
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor(EmissionColorId, GamePalette.Marigold * 0.24f);
+                }
             }
         }
 
@@ -64,10 +87,16 @@ namespace ChaiThela.Gameplay
             for (int i = 0; i < _saved.Count; i++)
             {
                 var s = _saved[i];
-                if (s.Mat != null)
+                if (s.Mat == null) continue;
+                if (s.IsToonOutline)
                 {
                     s.Mat.SetColor(OutlineColorId, s.OutlineCol);
                     s.Mat.SetFloat(OutlineWidthId, s.OutlineWidth);
+                }
+                else
+                {
+                    s.Mat.SetColor(EmissionColorId, s.EmissionCol);
+                    if (!s.HadEmissionKeyword) s.Mat.DisableKeyword("_EMISSION");
                 }
             }
             _saved.Clear();
