@@ -201,7 +201,7 @@ namespace ChaiThela.Sprint1
             dogRest.position = basePos + new Vector3(-2.15f, 0f, 1.35f);
             dog.ThelaRestSpot = dogRest;
             dog.RoamOrigin = dogRest;
-            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Dog_Base", Vector3.zero, Vector3.zero, 0.56f, true, true);
+            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Char_IndieDog_Standing", Vector3.zero, Vector3.zero, 0.56f, true, true);
 
             // 7. Chhotu Helper (#58 + #71) beside the stall!
             var chhotuGo = new GameObject("Chhotu_Helper");
@@ -234,7 +234,7 @@ namespace ChaiThela.Sprint1
                 : Random.value < 0.82f ? "male_to_female"
                 : "gender_neutral";
             string line = DialogueDatabase.GetRandom(cat, "Ek cup aur dena bhaiya!");
-            SpeechBubble.Show(cust.transform, line, 4.2f, 2.05f);
+            SpeechBubble.Show(cust.transform, line, 4.2f, 2.42f);
         }
     }
 }

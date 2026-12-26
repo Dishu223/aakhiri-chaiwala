@@ -20,6 +20,27 @@ namespace ChaiThela.Core
         /// </summary>
         public static readonly Dictionary<string, string> AssetCatalog = new Dictionary<string, string>
         {
+            // Street Life Surprise Pack (BlenderSource/street_life_pack_master.blend)
+            { "Char_IndieDog_Standing",   "Assets/_Game/Art/BlenderExports/StreetLifePack/Char_IndieDog_Standing.fbx" },
+            { "Env_StreetBench_Desi",     "Assets/_Game/Art/BlenderExports/StreetLifePack/Env_StreetBench_Desi.fbx" },
+            { "Prop_Chalkboard_ChaiMenu", "Assets/_Game/Art/BlenderExports/StreetLifePack/Prop_Chalkboard_ChaiMenu.fbx" },
+            { "Env_Planter_Marigold",     "Assets/_Game/Art/BlenderExports/StreetLifePack/Env_Planter_Marigold.fbx" },
+            { "Env_PostBox_Red",          "Assets/_Game/Art/BlenderExports/StreetLifePack/Env_PostBox_Red.fbx" },
+            { "Prop_DoodhCan_Milk",       "Assets/_Game/Art/BlenderExports/StreetLifePack/Prop_DoodhCan_Milk.fbx" },
+            { "Prop_Cycle_Desi",          "Assets/_Game/Art/BlenderExports/StreetLifePack/Prop_Cycle_Desi.fbx" },
+            { "Env_Overhead_FairLights_Span", "Assets/_Game/Art/BlenderExports/StreetLifePack/Env_Overhead_FairLights_Span.fbx" },
+
+            // Core Ingredients (open filled dabbe & fresh spices)
+            { "Ing_ChaiPatti",            "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Dabba_ChaiPatti.fbx" },
+            { "Ing_Sugar",                "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Dabba_Sugar.fbx" },
+            { "Ing_Gud",                  "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Dabba_Gud_Jaggery.fbx" },
+            { "Ing_KaliMirch",            "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Dabba_KaliMirch.fbx" },
+            { "Ing_Adrak",                "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Adrak_GingerRoot.fbx" },
+            { "Ing_Elaichi",              "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Elaichi_CardamomPods.fbx" },
+            { "Ing_MilkPouch",            "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Milk_PouchAndGlass.fbx" },
+            { "Ing_Nimbu",                "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Nimbu_Lemons.fbx" },
+            { "Ing_Biscuits",             "Assets/_Game/Art/BlenderExports/CoreAssets/CoreIngredients/Ing_Biscuits_ParleG.fbx" },
+
             // Core Thelas
             { "Thela_Basic",          "Assets/_Game/Art/BlenderExports/CoreAssets/CoreThelas/Thela_Basic_Chai.fbx" },
             { "Thela_Starter",        "Assets/_Game/Art/BlenderExports/CoreAssets/CoreThelas/Thela_Chatai_Starter.fbx" },

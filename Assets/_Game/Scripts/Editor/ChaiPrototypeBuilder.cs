@@ -174,6 +174,7 @@ namespace ChaiThela.EditorTools
                 root.transform, new Vector3(-0.56f, 0.02f, -0.05f), Vector3.zero, Vector3.one * 0.78f, false);
             cyl.AddComponent<BlenderAssetSlot>().AssetName = "Prop_GasCylinder";
             ProceduralMeshFactory.MakePrimitive("Valve", PrimitiveType.Cylinder, brassMat, cyl.transform, new Vector3(0, 0.59f, 0), Vector3.zero, new Vector3(0.055f, 0.04f, 0.055f));
+            BlenderAssetIntegrator.TryAttachByKey(cyl, "GasCylinder", Vector3.zero, Vector3.zero, 0.62f, true, true);
 
             // 4 corner steel frame poles (needed by canopy cosmetics)
             Vector3[] poles = { new(-0.94f, 1.56f, -0.44f), new(0.94f, 1.56f, -0.44f), new(-0.94f, 1.56f, 0.44f), new(0.94f, 1.56f, 0.44f) };
@@ -288,8 +289,13 @@ namespace ChaiThela.EditorTools
             patGo.AddComponent<BlenderAssetSlot>().AssetName = "Prop_ChaiPatila";
 
             var patMesh = ProceduralMeshFactory.CreatePatilaMesh();
-            ProceduralMeshFactory.MakePart("PatilaBody", patMesh, steelMat, patGo.transform, Vector3.zero, Vector3.zero, Vector3.one);
-            ProceduralMeshFactory.MakePrimitive("PatilaHandle", PrimitiveType.Cylinder, ironMat, patGo.transform, new Vector3(0.20f, 0.12f, 0), new Vector3(0, 0, 82), new Vector3(0.024f, 0.11f, 0.024f));
+            var patBodyObj = ProceduralMeshFactory.MakePart("PatilaBody", patMesh, steelMat, patGo.transform, Vector3.zero, Vector3.zero, Vector3.one);
+            var patHandleObj = ProceduralMeshFactory.MakePrimitive("PatilaHandle", PrimitiveType.Cylinder, ironMat, patGo.transform, new Vector3(0.20f, 0.12f, 0), new Vector3(0, 0, 82), new Vector3(0.024f, 0.11f, 0.024f));
+            if (BlenderAssetIntegrator.TryAttachByKey(patGo, "Patila", Vector3.zero, Vector3.zero, 0.18f, true, false) != null)
+            {
+                patBodyObj.SetActive(false);
+                patHandleObj.SetActive(false);
+            }
 
             var liq = ProceduralMeshFactory.MakePrimitive("ChaiLiquid", PrimitiveType.Cylinder,
                 GamePalette.MakeToon("Mat_PatilaLiquid", GamePalette.ChaiWater, 0.1f, 0.28f, 0f),
@@ -404,6 +410,20 @@ namespace ChaiThela.EditorTools
             dabba.Ingredient = id;
             dabba.DisplayName = label;
             dabba.TargetPatila = patila;
+
+            string ingKey = id switch
+            {
+                IngredientId.ChaiPatti => "Ing_ChaiPatti",
+                IngredientId.Sugar => "Ing_Sugar",
+                IngredientId.Gud => "Ing_Gud",
+                IngredientId.KaliMirch => "Ing_KaliMirch",
+                IngredientId.Adrak => "Ing_Adrak",
+                IngredientId.Elaichi => "Ing_Elaichi",
+                _ => "IngredientDabba"
+            };
+            bool fitH = id != IngredientId.Adrak && id != IngredientId.Elaichi;
+            float sz = fitH ? 0.125f : 0.145f;
+            BlenderAssetIntegrator.TryAttachByKey(go, ingKey, Vector3.zero, Vector3.zero, sz, fitH, true);
         }
 
         private static void BuildJug(Transform parent, ToolKind kind, string label, Color liquidColor, Vector3 pos)
@@ -413,11 +433,16 @@ namespace ChaiThela.EditorTools
             go.transform.localPosition = pos;
             go.AddComponent<BlenderAssetSlot>().AssetName = kind == ToolKind.MilkJug ? "Prop_MilkJug" : "Prop_WaterJug";
 
-            ProceduralMeshFactory.MakePart("JugMesh", ProceduralMeshFactory.CreateMilkJugMesh(),
+            var jugMeshObj = ProceduralMeshFactory.MakePart("JugMesh", ProceduralMeshFactory.CreateMilkJugMesh(),
                 GamePalette.MakeToon($"Mat_{kind}", kind == ToolKind.MilkJug ? GamePalette.Steel : GamePalette.PlasticBlue, 0.26f, 0.35f, 0.0028f),
                 go.transform, Vector3.zero, Vector3.zero, Vector3.one);
-            ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, GamePalette.MakeToon($"Mat_{kind}_H", GamePalette.OutlineInk),
+            var jugHandleObj = ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, GamePalette.MakeToon($"Mat_{kind}_H", GamePalette.OutlineInk),
                 go.transform, new Vector3(-0.085f, 0.11f, 0), Vector3.zero, new Vector3(0.02f, 0.12f, 0.025f));
+            if (BlenderAssetIntegrator.TryAttachByKey(go, kind == ToolKind.MilkJug ? "MilkJug" : "WaterJug", Vector3.zero, Vector3.zero, 0.24f, true, false) != null)
+            {
+                jugMeshObj.SetActive(false);
+                jugHandleObj.SetActive(false);
+            }
             var liqTop = ProceduralMeshFactory.MakePrimitive("LiquidTop", PrimitiveType.Cylinder, GamePalette.MakeToon($"Mat_{kind}_L", liquidColor, 0.1f, 0.2f, 0f),
                 go.transform, new Vector3(0, 0.18f, 0), Vector3.zero, new Vector3(0.09f, 0.008f, 0.09f));
             var lv = go.AddComponent<LiquidJugVisual>();
@@ -472,6 +497,9 @@ namespace ChaiThela.EditorTools
             mp.PestleTransform = pestle.transform;
             mp.DustParticles = dps;
             mp.ContentsVisual = contents;
+            BlenderAssetIntegrator.TryAttachByKey(go, "MortarPestle", Vector3.zero, Vector3.zero, 0.16f, true, false);
+            go.transform.Find("Base")?.gameObject.SetActive(false);
+            pestle.GetComponent<Renderer>().enabled = false;
         }
 
         private static void BuildServingTray(Transform parent, Material brassMat, Material steelMat, Vector3 pos)
@@ -496,6 +524,7 @@ namespace ChaiThela.EditorTools
             tray.DisplayName = "Serving Tray";
             tray.HeldLocalPos = new Vector3(0.0f, -0.26f, 0.54f);
             tray.HeldLocalRot = new Vector3(12f, 0f, 0f);
+            BlenderAssetIntegrator.TryAttachByKey(go, "ServingTray", Vector3.zero, Vector3.zero, 0.42f, false, true);
         }
 
         private static void BuildSpoon(Transform parent, Material brassMat, Material steelMat, Vector3 pos)
@@ -522,6 +551,11 @@ namespace ChaiThela.EditorTools
             grab.HomeAnchor = parent;
             grab.HeldLocalPos = new Vector3(0.28f, -0.22f, 0.46f);
             grab.HeldLocalRot = new Vector3(24f, -14f, 0f);
+            if (BlenderAssetIntegrator.TryAttachByKey(go, "TeaSpoon", Vector3.zero, Vector3.zero, 0.24f, false, false) != null)
+            {
+                go.transform.Find("Handle")?.gameObject.SetActive(false);
+                go.transform.Find("Bowl")?.gameObject.SetActive(false);
+            }
         }
 
         private static void BuildCupDispenser(Transform parent, CupType type, string label, Vector3 pos)
@@ -686,6 +720,7 @@ namespace ChaiThela.EditorTools
             var cg = starterChair.AddComponent<GrabbableItem>();
             cg.Kind = ToolKind.Furniture; cg.DisplayName = "Folding Chair"; cg.PlaceableOnFloor = true;
             starterChair.AddComponent<SeatSpot>().SeatHeight = 0.46f;
+            BlenderAssetIntegrator.TryAttachByKey(starterChair, "FoldingChair", Vector3.zero, Vector3.zero, 0.84f, true, true);
             // 1 movable tea table beside the stools
             BuildTeaTable("Furn_TeaTable_1", stallPos + new Vector3(-2.45f, 0f, -1.05f));
 
@@ -714,6 +749,7 @@ namespace ChaiThela.EditorTools
             bg.HomeAnchor = thela;
             bg.HeldLocalPos = new Vector3(0.38f, -0.28f, 0.56f);
             bg.HeldLocalRot = new Vector3(32, -12, 8);
+            BlenderAssetIntegrator.TryAttachByKey(broom, "Broom", new Vector3(0f, -0.44f, 0f), Vector3.zero, 0.92f, true, true);
 
             // Coiled Water Pipe + Brass Spray Nozzle + magnetic SnapAnchor!
             var pipeSnapGo = new GameObject("Snap_WaterPipe");
@@ -738,6 +774,7 @@ namespace ChaiThela.EditorTools
             pg.HomeAnchor = thela;
             pg.HeldLocalPos = new Vector3(0.34f, -0.24f, 0.48f);
             pg.HeldLocalRot = new Vector3(10, 0, 0);
+            BlenderAssetIntegrator.TryAttachByKey(pipe, "WaterPipe", new Vector3(0f, -0.10f, 0f), Vector3.zero, 0.36f, false, true);
 
             // Street Dustbin (interactive!)
             var bin = ProceduralMeshFactory.MakePrimitive("Prop_Dustbin", PrimitiveType.Cylinder,
@@ -745,6 +782,7 @@ namespace ChaiThela.EditorTools
                 null, stallPos + new Vector3(1.85f, 0.28f, -0.3f), Vector3.zero, new Vector3(0.42f, 0.28f, 0.42f), true);
             bin.AddComponent<BlenderAssetSlot>().AssetName = "Prop_Dustbin";
             bin.AddComponent<DustbinInteract>();
+            BlenderAssetIntegrator.TryAttachByKey(bin, "Dustbin", new Vector3(0f, -0.50f, 0f), Vector3.zero, 0.72f, true, true);
         }
 
         private static void BuildPlasticStool(string name, Vector3 pos)
@@ -769,6 +807,7 @@ namespace ChaiThela.EditorTools
             grab.PlaceableOnFloor = true;
             grab.HeldLocalPos = new Vector3(0.0f, -0.35f, 0.92f);
             go.AddComponent<SeatSpot>().SeatHeight = 0.42f;
+            BlenderAssetIntegrator.TryAttachByKey(go, "PlasticStool", Vector3.zero, Vector3.zero, 0.43f, true, true);
         }
 
         private static void BuildTeaTable(string name, Vector3 pos)
@@ -793,6 +832,7 @@ namespace ChaiThela.EditorTools
             grab.DisplayName = "Tea Table";
             grab.PlaceableOnFloor = true;
             grab.HeldLocalPos = new Vector3(0.0f, -0.38f, 1.15f);
+            BlenderAssetIntegrator.TryAttachByKey(go, "WoodenTable", Vector3.zero, Vector3.zero, 0.58f, true, true);
         }
 
         private static ParticleSystem BuildWaterSprayFx(Transform parent)

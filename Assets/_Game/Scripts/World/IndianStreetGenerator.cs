@@ -115,31 +115,32 @@ namespace ChaiThela.World
             // Roadside painted bollards & bus stop canopy
             BuildBusStop(root.transform, new Vector3(13.2f, 0.16f, 11.2f));
 
-            // Rich Blender & Sort Them Paws street dressing around the crossroads!
+            // Clean, properly oriented colorful Blender street props (NO untextured white sideways SortThemPaws meshes!)
             PlaceStreetProp(root.transform, "CrossroadsSignpost", "CrossroadsSign", new Vector3(-7.4f, 0.16f, 7.4f), 45f, 2.8f, true);
-            PlaceStreetProp(root.transform, "StreetBench_NE", "StreetBench", new Vector3(10.8f, 0.16f, 13.8f), 180f, 0.85f, true);
-            PlaceStreetProp(root.transform, "StreetBench_SW", "StreetBench", new Vector3(-11.8f, 0.16f, -15.5f), 0f, 0.85f, true);
-            PlaceStreetProp(root.transform, "PalmTree_SE", "PalmTree", new Vector3(17.5f, 0.16f, -13.5f), 25f, 6.2f, true);
-            PlaceStreetProp(root.transform, "PalmTree_NW", "PalmTree", new Vector3(-19.5f, 0.16f, 13.2f), -40f, 5.8f, true);
-            PlaceStreetProp(root.transform, "Bicycle_Parked_A", "CityBicycle", new Vector3(-14.2f, 0.16f, 14.5f), 72f, 1.05f, true);
-            PlaceStreetProp(root.transform, "CycleRickshaw_Parked", "CycleRickshaw", new Vector3(15.5f, 0.02f, -3.5f), -90f, 1.65f, true);
-            PlaceStreetProp(root.transform, "Scooter_Parked", "Scooter_Delivery", new Vector3(-17.2f, 0.16f, 15.2f), 160f, 1.25f, true);
-            PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "ChalkboardMenu", new Vector3(-7.6f, 0.16f, 12.2f), 155f, 1.15f, true);
+            PlaceStreetProp(root.transform, "StreetBench_NE", "Env_StreetBench_Desi", new Vector3(10.8f, 0.16f, 13.8f), 180f, 0.85f, true);
+            PlaceStreetProp(root.transform, "StreetBench_SW", "Env_StreetBench_Desi", new Vector3(-11.8f, 0.16f, -15.5f), 0f, 0.85f, true);
+            PlaceStreetProp(root.transform, "PostBox_SE", "Env_PostBox_Red", new Vector3(8.8f, 0.16f, -12.8f), -90f, 1.25f, true, true, new Vector3(-90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "PostBox_NW", "Env_PostBox_Red", new Vector3(-15.8f, 0.16f, 13.2f), 0f, 1.25f, true, true, new Vector3(-90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "Planter_NW_A", "Env_Planter_Marigold", new Vector3(-11.8f, 0.16f, 10.6f), 15f, 0.90f, true);
+            PlaceStreetProp(root.transform, "Planter_NE_A", "Env_Planter_Marigold", new Vector3(9.6f, 0.16f, 11.2f), -20f, 0.90f, true);
+            PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "Prop_Chalkboard_ChaiMenu", new Vector3(-7.6f, 0.16f, 12.2f), 155f, 1.05f, true);
+            PlaceStreetProp(root.transform, "Cycle_Parked_A", "Prop_Cycle_Desi", new Vector3(-14.2f, 0.16f, 14.2f), 72f, 1.05f, true);
+            PlaceStreetProp(root.transform, "Scooter_Parked", "DeliveryScooter", new Vector3(-16.8f, 0.16f, 15.0f), 160f, 1.18f, true);
+            PlaceStreetProp(root.transform, "DoodhCan_Corner", "Prop_DoodhCan_Milk", new Vector3(-11.4f, 0.16f, 11.6f), 30f, 0.62f, true);
             PlaceStreetProp(root.transform, "Dustbin_Corner_SE", "Dustbin", new Vector3(9.0f, 0.16f, -9.2f), 0f, 0.78f, true);
             PlaceStreetProp(root.transform, "Dustbin_Corner_NE", "Dustbin", new Vector3(9.2f, 0.16f, 9.8f), 0f, 0.78f, true);
-            PlaceStreetProp(root.transform, "RainPuddle_Road_A", "RainPuddle", new Vector3(2.8f, 0.015f, 3.6f), 20f, 2.2f, false);
-            PlaceStreetProp(root.transform, "RainPuddle_Road_B", "RainPuddle", new Vector3(-4.2f, 0.015f, -3.1f), -55f, 1.8f, false);
+            PlaceStreetProp(root.transform, "StreetGarland_NW_NE", "Env_Overhead_FairLights_Span", new Vector3(0f, 5.2f, 2.2f), 0f, 7.2f, false, fitByHeight: false);
 
             return root;
         }
 
-        private static void PlaceStreetProp(Transform parent, string name, string catalogKey, Vector3 pos, float yaw, float targetSize, bool addCollider)
+        private static void PlaceStreetProp(Transform parent, string name, string catalogKey, Vector3 pos, float yaw, float targetSize, bool addCollider, bool fitByHeight = true, Vector3 localEuler = default)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            var visual = BlenderAssetIntegrator.TryAttachByKey(go, catalogKey, Vector3.zero, Vector3.zero, targetSize, fitByHeight: true, disablePrimitiveRenderers: true);
+            var visual = BlenderAssetIntegrator.TryAttachByKey(go, catalogKey, Vector3.zero, localEuler, targetSize, fitByHeight, disablePrimitiveRenderers: true);
             if (visual == null)
             {
                 Object.DestroyImmediate(go);
@@ -279,7 +280,7 @@ namespace ChaiThela.World
             ProceduralMeshFactory.MakePrimitive("WheelF", PrimitiveType.Cylinder, dark, auto.transform, new Vector3(0, 0.24f, 1.05f), new Vector3(0, 0, 90), new Vector3(0.46f, 0.1f, 0.46f));
             ProceduralMeshFactory.MakePrimitive("WheelBL", PrimitiveType.Cylinder, dark, auto.transform, new Vector3(-0.62f, 0.24f, -0.78f), new Vector3(0, 0, 90), new Vector3(0.46f, 0.1f, 0.46f));
             ProceduralMeshFactory.MakePrimitive("WheelBR", PrimitiveType.Cylinder, dark, auto.transform, new Vector3(0.62f, 0.24f, -0.78f), new Vector3(0, 0, 90), new Vector3(0.46f, 0.1f, 0.46f));
-            BlenderAssetIntegrator.TryAttachByKey(auto, yaw > 0f ? "AutoRickshaw_Alt" : "AutoRickshaw", Vector3.zero, Vector3.zero, 1.85f, fitByHeight: true, disablePrimitiveRenderers: true);
+            BlenderAssetIntegrator.TryAttachByKey(auto, "AutoRickshaw", Vector3.zero, Vector3.zero, 1.85f, fitByHeight: true, disablePrimitiveRenderers: true);
         }
 
         private static void BuildBusStop(Transform parent, Vector3 pos)
