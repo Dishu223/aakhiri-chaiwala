@@ -108,12 +108,12 @@ namespace ChaiThela.Gameplay
 
             // Reset to clean rest pose first before computing character-relative targets
             Vector3 targetHipsOffset = Vector3.zero;
-            Vector3 chestOff = new Vector3(breathe * 1.2f, 0f, 0f);
-            Vector3 headOff = new Vector3(0f, Mathf.Sin(t * 0.65f) * 6f, 0f);
+            Vector3 chestOff = new Vector3(breathe * 0.9f, 0f, 0f);
+            Vector3 headOff = new Vector3(0f, Mathf.Sin(t * 0.5f) * 2.5f, 0f);
 
             // Target world-space arm directions relative to character root (eliminates flipped Blender bone Euler axes!)
-            Vector3 downL = (transform.up * -0.985f - transform.right * 0.14f + transform.forward * 0.04f).normalized;
-            Vector3 downR = (transform.up * -0.985f + transform.right * 0.14f + transform.forward * 0.04f).normalized;
+            Vector3 downL = (transform.up * -0.99f - transform.right * 0.11f + transform.forward * 0.03f).normalized;
+            Vector3 downR = (transform.up * -0.99f + transform.right * 0.11f + transform.forward * 0.03f).normalized;
             Vector3 lArmDir = downL;
             Vector3 rArmDir = downR;
             Vector3 lLegOff = Vector3.zero;
@@ -126,22 +126,25 @@ namespace ChaiThela.Gameplay
             switch (CurrentState)
             {
                 case RigPoseState.Idle:
-                    targetHipsOffset = new Vector3(0f, breathe * 0.006f, 0f);
+                    targetHipsOffset = new Vector3(0f, breathe * 0.005f, 0f);
                     break;
 
                 case RigPoseState.Walk:
                     float stride = Mathf.Sin(_walkPhase);
                     float opp = -stride;
-                    targetHipsOffset = new Vector3(0f, Mathf.Abs(stride) * 0.022f, 0f);
-                    lLegOff = new Vector3(stride * 26f, 0f, 0f);
-                    rLegOff = new Vector3(opp * 26f, 0f, 0f);
-                    lShinOff = new Vector3(Mathf.Max(0f, -stride) * 28f, 0f, 0f);
-                    rShinOff = new Vector3(Mathf.Max(0f, -opp) * 28f, 0f, 0f);
-                    lArmDir = (transform.up * -0.95f - transform.right * 0.12f + transform.forward * (opp * 0.34f)).normalized;
-                    rArmDir = (transform.up * -0.95f + transform.right * 0.12f + transform.forward * (stride * 0.34f)).normalized;
-                    lLAOff = new Vector3(-14f, 0f, 0f);
-                    rLAOff = new Vector3(-14f, 0f, 0f);
-                    chestOff = new Vector3(3f, stride * 3f, 0f);
+                    targetHipsOffset = new Vector3(0f, Mathf.Abs(stride) * 0.015f, 0f);
+                    // Relaxed human stride (18° instead of stiff 26° scissors) + natural knee bend!
+                    lLegOff = new Vector3(stride * 18f, 0f, 0f);
+                    rLegOff = new Vector3(opp * 18f, 0f, 0f);
+                    lShinOff = new Vector3(Mathf.Max(0f, -stride) * 32f + Mathf.Max(0f, stride) * 6f, 0f, 0f);
+                    rShinOff = new Vector3(Mathf.Max(0f, -opp) * 32f + Mathf.Max(0f, opp) * 6f, 0f, 0f);
+                    // Gentle natural arm swing (0.20 instead of wide 0.34 pendulum)
+                    lArmDir = (transform.up * -0.97f - transform.right * 0.10f + transform.forward * (opp * 0.20f)).normalized;
+                    rArmDir = (transform.up * -0.97f + transform.right * 0.10f + transform.forward * (stride * 0.20f)).normalized;
+                    lLAOff = new Vector3(-12f, 0f, 0f);
+                    rLAOff = new Vector3(-12f, 0f, 0f);
+                    // Very subtle torso counter-yaw (1.2° instead of exaggerated twist)
+                    chestOff = new Vector3(1.5f, stride * 1.2f, 0f);
                     headOff = Vector3.zero;
                     break;
 

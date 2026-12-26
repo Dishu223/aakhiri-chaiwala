@@ -18,6 +18,8 @@ namespace ChaiThela.Gameplay
         private int _index;
         private float _bob;
         private float _waypointCooldown;
+        private Vector3 _lastCheckPos;
+        private float _stuckTimer;
 
         public void Init(Vector3[] waypoints, int startIdx, Transform visual)
         {
@@ -25,11 +27,13 @@ namespace ChaiThela.Gameplay
             _index = startIdx;
             VisualRoot = visual;
             _rig = GetComponent<HumanoidProceduralRig>();
+            _lastCheckPos = transform.position;
 
             _agent = gameObject.AddComponent<NavMeshAgent>();
             _agent.speed = UnityEngine.Random.Range(1.25f, 1.75f);
-            _agent.angularSpeed = 180f;
-            _agent.acceleration = 6f;
+            _agent.angularSpeed = 120f;
+            _agent.acceleration = 5f;
+            _agent.autoBraking = false;
             _agent.radius = 0.28f;
             _agent.height = 1.7f;
             _agent.stoppingDistance = 0.4f;
@@ -44,6 +48,20 @@ namespace ChaiThela.Gameplay
 
             if (_waypointCooldown > 0f)
                 _waypointCooldown -= Time.deltaTime;
+
+            // Stuck / oscillation guard: if blocked or sliding in place for >1.4s, smoothly advance!
+            _stuckTimer += Time.deltaTime;
+            if (_stuckTimer >= 1.4f)
+            {
+                if (Vector3.Distance(transform.position, _lastCheckPos) < 0.08f && _waypointCooldown <= 0f)
+                {
+                    _index = (_index + 1) % Waypoints.Length;
+                    _agent.SetDestination(Waypoints[_index]);
+                    _waypointCooldown = 1.5f;
+                }
+                _lastCheckPos = transform.position;
+                _stuckTimer = 0f;
+            }
 
             // Use TRUE horizontal distance instead of NavMeshAgent.remainingDistance (which can transiently
             // report ~0.03m while 35m away, flipping waypoints back and forth like a pendulum!).

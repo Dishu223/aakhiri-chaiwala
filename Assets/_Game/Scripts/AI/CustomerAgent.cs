@@ -90,7 +90,7 @@ namespace ChaiThela.Gameplay
             _agent = gameObject.GetComponent<NavMeshAgent>();
             if (_agent == null) _agent = gameObject.AddComponent<NavMeshAgent>();
             _agent.speed = UnityEngine.Random.Range(1.55f, 2.05f);
-            _agent.angularSpeed = 300f;
+            _agent.angularSpeed = 150f;
             _agent.radius = 0.34f;
             _agent.height = 1.72f;
             _agent.stoppingDistance = 0.25f;
