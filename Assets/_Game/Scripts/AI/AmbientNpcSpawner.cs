@@ -45,12 +45,15 @@ namespace ChaiThela.Gameplay
             if (_waypointCooldown > 0f)
                 _waypointCooldown -= Time.deltaTime;
 
-            float advanceDist = Mathf.Max(_agent.stoppingDistance + 0.35f, 0.75f);
-            if (_waypointCooldown <= 0f && !_agent.pathPending && _agent.hasPath && _agent.remainingDistance <= advanceDist)
+            // Use TRUE horizontal distance instead of NavMeshAgent.remainingDistance (which can transiently
+            // report ~0.03m while 35m away, flipping waypoints back and forth like a pendulum!).
+            Vector2 posXZ = new Vector2(transform.position.x, transform.position.z);
+            Vector2 wpXZ = new Vector2(Waypoints[_index].x, Waypoints[_index].z);
+            if (_waypointCooldown <= 0f && Vector2.Distance(posXZ, wpXZ) <= 1.35f)
             {
                 _index = (_index + 1) % Waypoints.Length;
                 _agent.SetDestination(Waypoints[_index]);
-                _waypointCooldown = 0.45f;
+                _waypointCooldown = 1.5f;
             }
 
             if (_rig == null)

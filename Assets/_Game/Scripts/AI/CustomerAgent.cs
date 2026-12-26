@@ -445,9 +445,12 @@ namespace ChaiThela.Gameplay
 
             if (State == CustomerState.Approaching)
             {
-                float d = Vector3.Distance(transform.position, _waitSpot);
-                bool agentArrived = _agent != null && _agent.enabled && _agent.isOnNavMesh && !_agent.pathPending && _agent.hasPath && _agent.remainingDistance < 0.45f;
-                if (d < 0.72f || agentArrived)
+                // Always verify TRUE horizontal distance — NavMeshAgent.remainingDistance can temporarily report 0
+                // before a path finishes resolving, which previously caused customers to sit in mid-air 20m away!
+                Vector2 myXZ = new Vector2(transform.position.x, transform.position.z);
+                Vector2 goalXZ = new Vector2(_waitSpot.x, _waitSpot.z);
+                float horizDist = Vector2.Distance(myXZ, goalXZ);
+                if (horizDist <= 0.78f)
                 {
                     State = CustomerState.WaitingOrder;
                     if (_agent != null && _agent.enabled && _agent.isOnNavMesh) _agent.isStopped = true;
@@ -455,6 +458,7 @@ namespace ChaiThela.Gameplay
                     if (_claimedSeat != null)
                     {
                         if (_agent != null && _agent.enabled) _agent.enabled = false;
+                        transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);
                         _isSeated = true;
                         if (Order != null) Order.IsSeated = true;
                     }
