@@ -125,13 +125,39 @@ namespace ChaiThela.Gameplay
 
         private void ApplyCosmetics()
         {
+            bool warmOn = IsCosmeticOn(CosmeticToggle.WarmBulbs);
             if (SlotAwning != null) SlotAwning.SetActive(IsCosmeticOn(CosmeticToggle.Awning));
-            if (SlotWarmBulbs != null) SlotWarmBulbs.SetActive(MasterLightsOn && IsCosmeticOn(CosmeticToggle.WarmBulbs));
+            if (SlotWarmBulbs != null)
+            {
+                // Keep the wire and unlit BulbOFF glass globes visible even when switched OFF!
+                SlotWarmBulbs.SetActive(warmOn);
+                if (warmOn)
+                {
+                    int n = SlotWarmBulbs.transform.childCount;
+                    for (int i = 0; i < n; i++)
+                    {
+                        var child = SlotWarmBulbs.transform.GetChild(i);
+                        var onObj = child.Find("BulbON");
+                        var offObj = child.Find("BulbOFF");
+                        if (onObj != null && offObj != null)
+                        {
+                            onObj.gameObject.SetActive(MasterLightsOn);
+                            offObj.gameObject.SetActive(!MasterLightsOn);
+                        }
+                    }
+                }
+            }
             if (SlotDiwaliJhalar != null) SlotDiwaliJhalar.SetActive(MasterLightsOn && IsCosmeticOn(CosmeticToggle.DiwaliJhalar));
             if (SlotMarigoldGarland != null) SlotMarigoldGarland.SetActive(IsCosmeticOn(CosmeticToggle.MarigoldGarland));
             if (SlotSignboard != null) SlotSignboard.SetActive(IsCosmeticOn(CosmeticToggle.Signboard));
             if (SlotGlassShowcase != null) SlotGlassShowcase.SetActive(IsCosmeticOn(CosmeticToggle.GlassShowcase));
             if (SlotBellAndRadio != null) SlotBellAndRadio.SetActive(IsCosmeticOn(CosmeticToggle.BellAndRadio));
+
+            for (int i = 0; i < StallLights.Count; i++)
+            {
+                if (StallLights[i] != null)
+                    StallLights[i].enabled = MasterLightsOn && (warmOn || IsCosmeticOn(CosmeticToggle.DiwaliJhalar));
+            }
 
             float score = 10f;
             if (IsCosmeticOn(CosmeticToggle.Awning)) score += 12f;

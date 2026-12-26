@@ -89,6 +89,9 @@ namespace ChaiThela.EditorTools
             // Build the brand-new ULTRA-DETAILED Flagship Multi-Shelf Advanced Thela straight across the crossroads!
             ChaiThela.Advanced.AdvancedThelaBuilder.BuildAdvancedThela(new Vector3(-9.8f, 0.16f, -9.8f), 0f);
 
+            // Build temporary Testing Storage Room pavilion stocked with ALL Blender assets (open east lot, clear of buildings!)
+            ChaiThela.Sprint1.TestingStorageRoomBuilder.Build(null, new Vector3(44f, 0.16f, 0f));
+
             // Build Cleaning System & FX
             var cleaning = sys.AddComponent<CleaningSystem>();
             cleaning.StallCenter = thela.transform;
@@ -146,8 +149,8 @@ namespace ChaiThela.EditorTools
             tc.TrimAccentRenderers.Add(
                 ProceduralMeshFactory.MakePrimitive("LowerTrim", PrimitiveType.Cube, accentMat, root.transform, new Vector3(0, 0.34f, 0), Vector3.zero, new Vector3(1.98f, 0.06f, 0.94f)).GetComponent<Renderer>());
 
-            // Stainless steel countertop deck
-            ProceduralMeshFactory.MakePrimitive("SteelDeck", PrimitiveType.Cube, steelMat, root.transform, new Vector3(0, 0.95f, 0), Vector3.zero, new Vector3(2.02f, 0.06f, 0.98f), true);
+            // Stainless steel countertop deck (top face flush with Thela_Basic_Chai.fbx native deck at 0.907m!)
+            ProceduralMeshFactory.MakePrimitive("SteelDeck", PrimitiveType.Cube, steelMat, root.transform, new Vector3(0, 0.877f, 0), Vector3.zero, new Vector3(2.02f, 0.06f, 0.98f), true);
             ProceduralMeshFactory.MakePrimitive("LowerShelf", PrimitiveType.Cube, darkWood, root.transform, new Vector3(0, 0.26f, 0), Vector3.zero, new Vector3(1.86f, 0.04f, 0.82f), true);
 
             // 4 spoked wheels + axles
@@ -207,7 +210,7 @@ namespace ChaiThela.EditorTools
             // Physical Brass Light Switch on right front corner pole ([E] Lights ON/OFF!)
             var swGo = new GameObject("Thela_LightSwitch");
             swGo.transform.SetParent(root.transform, false);
-            swGo.transform.localPosition = new Vector3(0.94f, 1.38f, -0.48f);
+            swGo.transform.localPosition = new Vector3(0.805f, 1.32f, -0.415f);
             ProceduralMeshFactory.MakePrimitive("Plate", PrimitiveType.Cube, brassMat, swGo.transform, Vector3.zero, Vector3.zero, new Vector3(0.085f, 0.12f, 0.03f));
             var lever = ProceduralMeshFactory.MakePrimitive("Lever", PrimitiveType.Cube, ironMat, swGo.transform, new Vector3(0, 0, -0.032f), new Vector3(-28, 0, 0), new Vector3(0.022f, 0.06f, 0.022f));
             var swCol = swGo.AddComponent<BoxCollider>();
@@ -220,39 +223,39 @@ namespace ChaiThela.EditorTools
             var patila = BuildCookingStation(root.transform, steelMat, brassMat, ironMat);
 
             // Brass Okhli-Musal (Mortar & Pestle) for crushing Adrak & Elaichi!
-            BuildMortarPestle(root.transform, brassMat, new Vector3(0.06f, 0.98f, 0.12f));
+            BuildMortarPestle(root.transform, brassMat, new Vector3(0.06f, 0.908f, 0.12f));
 
             // Multi-Cup Serving Tray sitting cleanly on open deck space!
-            BuildServingTray(root.transform, brassMat, woodMat, new Vector3(0.42f, 0.996f, 0.16f));
+            BuildServingTray(root.transform, brassMat, woodMat, new Vector3(0.42f, 0.916f, 0.16f));
 
             // Cup Dispensers on right side of deck
-            BuildCupDispenser(root.transform, CupType.Kulhad, "Kulhad Stack", new Vector3(0.68f, 1.00f, -0.18f));
-            BuildCupDispenser(root.transform, CupType.CuttingGlass, "Cutting Glasses", new Vector3(0.84f, 1.00f, -0.18f));
-            BuildCupDispenser(root.transform, CupType.Paper, "Paper Cups", new Vector3(0.76f, 1.00f, 0.06f));
+            BuildCupDispenser(root.transform, CupType.Kulhad, "Kulhad Stack", new Vector3(0.68f, 0.908f, -0.18f));
+            BuildCupDispenser(root.transform, CupType.CuttingGlass, "Cutting Glasses", new Vector3(0.84f, 0.908f, -0.18f));
+            BuildCupDispenser(root.transform, CupType.Paper, "Paper Cups", new Vector3(0.76f, 0.908f, 0.06f));
 
             // 6 Ingredient Dabbe along rear/middle deck (including Gud / Jaggery for non-sugar tea!)
-            BuildIngredientDabba(root.transform, patila, IngredientId.ChaiPatti, "Chai Patti", GamePalette.AgedTeak, GamePalette.ChaiPattiDark, new Vector3(-0.26f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Sugar, "Sugar", GamePalette.WallCream, GamePalette.SugarCream, new Vector3(-0.10f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Gud, "Gud (Jaggery)", GamePalette.Saffron, GamePalette.AgedTeak, new Vector3(0.06f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Adrak, "Adrak (Ginger)", GamePalette.WallOchre, GamePalette.AdrakTan, new Vector3(0.22f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.Elaichi, "Elaichi", GamePalette.MintFresh, GamePalette.ElaichiGreen, new Vector3(0.38f, 0.98f, -0.26f));
-            BuildIngredientDabba(root.transform, patila, IngredientId.KaliMirch, "Kali Mirch", GamePalette.SteelDark, GamePalette.PepperDark, new Vector3(0.54f, 0.98f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.ChaiPatti, "Chai Patti", GamePalette.AgedTeak, GamePalette.ChaiPattiDark, new Vector3(-0.26f, 0.908f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Sugar, "Sugar", GamePalette.WallCream, GamePalette.SugarCream, new Vector3(-0.10f, 0.908f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Gud, "Gud (Jaggery)", GamePalette.Saffron, GamePalette.AgedTeak, new Vector3(0.06f, 0.908f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Adrak, "Adrak (Ginger)", GamePalette.WallOchre, GamePalette.AdrakTan, new Vector3(0.22f, 0.908f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.Elaichi, "Elaichi", GamePalette.MintFresh, GamePalette.ElaichiGreen, new Vector3(0.38f, 0.908f, -0.26f));
+            BuildIngredientDabba(root.transform, patila, IngredientId.KaliMirch, "Kali Mirch", GamePalette.SteelDark, GamePalette.PepperDark, new Vector3(0.54f, 0.908f, -0.26f));
 
             // Milk Jug & Water Jug
-            BuildJug(root.transform, ToolKind.MilkJug, "Milk Jug", GamePalette.ChaiMilk, new Vector3(-0.82f, 0.98f, -0.18f));
-            BuildJug(root.transform, ToolKind.WaterJug, "Water Jug", GamePalette.ChaiWater, new Vector3(-0.82f, 0.98f, 0.14f));
+            BuildJug(root.transform, ToolKind.MilkJug, "Milk Jug", GamePalette.ChaiMilk, new Vector3(-0.80f, 0.908f, -0.18f));
+            BuildJug(root.transform, ToolKind.WaterJug, "Water Jug", GamePalette.ChaiWater, new Vector3(-0.80f, 0.908f, 0.14f));
 
             // Contrasting woven Tea-Cloth Runner under the spoon so the spoon pops cleanly!
             ProceduralMeshFactory.MakePrimitive("Cloth_CounterRunner", PrimitiveType.Cube,
                 GamePalette.MakeToon("Mat_CounterCloth", GamePalette.RoyalTeal, 0.16f, 0.04f, 0.002f),
-                root.transform, new Vector3(-0.16f, 0.985f, 0.16f), Vector3.zero, new Vector3(0.32f, 0.012f, 0.28f));
+                root.transform, new Vector3(-0.16f, 0.913f, 0.16f), Vector3.zero, new Vector3(0.32f, 0.012f, 0.28f));
 
             // Clearly visible brass-handled Tea Spoon sitting atop the contrasting cloth runner!
-            BuildSpoon(root.transform, brassMat, steelMat, new Vector3(-0.16f, 1.008f, 0.16f));
+            BuildSpoon(root.transform, brassMat, steelMat, new Vector3(-0.16f, 0.934f, 0.16f));
 
-            // Upgrade THELA chassis visual to our latest ultra-detailed Blender FBX (Thela_Basic_Chai.fbx)!
-            // Preserves all interactive props, stove, dabbe, cups, push handles, light switch & colliders!
-            var thelaVis = BlenderAssetIntegrator.TryAttachByKey(root, "Thela_Basic", Vector3.zero, Vector3.zero, 2.28f, true, false);
+            // Upgrade THELA chassis visual to our latest bare modular Blender FBX (Thela_Basic_Chai.fbx)!
+            // Native 1:1 metric height is 1.888m with countertop deck top at EXACTLY 0.907m!
+            var thelaVis = BlenderAssetIntegrator.TryAttachByKey(root, "Thela_Basic", Vector3.zero, Vector3.zero, 1.888f, true, false);
             if (thelaVis != null)
             {
                 // Hide any baked lower bulbs inside Thela_Basic_Chai.fbx so our new ON/OFF Edison wire bulbs replace them cleanly!
@@ -284,7 +287,7 @@ namespace ChaiThela.EditorTools
             // Classic Indian 1-burner steel gas stove
             var stove = new GameObject("Prop_Stove_Gas");
             stove.transform.SetParent(parent, false);
-            stove.transform.localPosition = new Vector3(-0.46f, 0.98f, 0.08f);
+            stove.transform.localPosition = new Vector3(-0.46f, 0.908f, 0.08f);
             stove.AddComponent<BlenderAssetSlot>().AssetName = "Prop_Stove_Gas";
 
             ProceduralMeshFactory.MakePrimitive("StoveBody", PrimitiveType.Cube, steelMat, stove.transform, new Vector3(0, 0.04f, 0), Vector3.zero, new Vector3(0.36f, 0.08f, 0.34f), true);
@@ -659,20 +662,20 @@ namespace ChaiThela.EditorTools
             for (int w = 0; w < 17; w++)
             {
                 float u = (w / 16f) * 2f - 1f;
-                float wx = u * 0.94f;
-                float sag = (1f - u * u) * 0.075f;
-                lr.SetPosition(w, new Vector3(wx, 1.98f - sag, 0.56f));
+                float wx = u * 0.84f;
+                float sag = (1f - u * u) * 0.065f;
+                lr.SetPosition(w, new Vector3(wx, 1.82f - sag, 0.50f));
             }
 
             // Hang our 9 Edison ON/OFF bulbs directly FROM the wire (socket at top, glowing glass hanging DOWN!)
             for (int i = -4; i <= 4; i++)
             {
                 float u = i / 4f;
-                float bx = u * 0.88f;
-                float sag = (1f - u * u) * 0.075f;
+                float bx = u * 0.80f;
+                float sag = (1f - u * u) * 0.065f;
                 var bulb = new GameObject($"BulbF_{i}");
                 bulb.transform.SetParent(go.transform, false);
-                bulb.transform.localPosition = new Vector3(bx, 1.98f - sag - 0.11f, 0.56f);
+                bulb.transform.localPosition = new Vector3(bx, 1.82f - sag - 0.11f, 0.50f);
 
                 var onVis = new GameObject("BulbON");
                 onVis.transform.SetParent(bulb.transform, false);

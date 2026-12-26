@@ -50,7 +50,7 @@ namespace ChaiThela.Sprint1
             // 1. Cash Note Jar (#78)
             var jarGo = new GameObject("Prop_CashNoteJar");
             if (parent != null) jarGo.transform.SetParent(parent, false);
-            jarGo.transform.localPosition = new Vector3(0.72f, 0.98f, 0.30f);
+            jarGo.transform.localPosition = new Vector3(0.72f, 0.908f, 0.30f);
             var glassMat = GamePalette.MakeLitTransparent("Mat_JarGlass", new Color(0.84f, 0.94f, 0.98f, 0.28f));
             var brassMat = GamePalette.MakeToon("Mat_S1Brass", GamePalette.Brass, 0.32f, 0.45f, 0.002f);
             ProceduralMeshFactory.MakePrimitive("GlassBody", PrimitiveType.Cylinder, glassMat, jarGo.transform,
@@ -69,7 +69,7 @@ namespace ChaiThela.Sprint1
             // 2. Mutable UPI QR Soundbox (#70)
             var qrGo = new GameObject("Prop_UPI_QRSoundbox");
             if (parent != null) qrGo.transform.SetParent(parent, false);
-            qrGo.transform.localPosition = new Vector3(0.86f, 0.98f, 0.16f);
+            qrGo.transform.localPosition = new Vector3(0.86f, 0.908f, 0.16f);
             var tealMat = GamePalette.MakeToon("Mat_S1Teal", GamePalette.RoyalTeal, 0.22f, 0.18f, 0.002f);
             var creamMat = GamePalette.MakeToon("Mat_S1Cream", GamePalette.UiParchment, 0.14f, 0.08f, 0f);
             ProceduralMeshFactory.MakePrimitive("Body", PrimitiveType.Cube, tealMat, qrGo.transform,
@@ -102,7 +102,7 @@ namespace ChaiThela.Sprint1
             var steelMat = GamePalette.MakeToon("Mat_S1Steel", GamePalette.Steel, 0.30f, 0.42f, 0.002f);
             var ketli = new GameObject("Ketli_Thermos");
             if (parent != null) ketli.transform.SetParent(parent, false);
-            ketli.transform.localPosition = new Vector3(-0.68f, 0.98f, 0.24f);
+            ketli.transform.localPosition = new Vector3(-0.68f, 0.908f, 0.24f);
             ProceduralMeshFactory.MakePrimitive("Body", PrimitiveType.Cylinder, steelMat, ketli.transform,
                 new Vector3(0f, 0.14f, 0f), Vector3.zero, new Vector3(0.15f, 0.14f, 0.15f));
             ProceduralMeshFactory.MakePrimitive("BrassBand", PrimitiveType.Cylinder, brassMat, ketli.transform,
@@ -115,7 +115,7 @@ namespace ChaiThela.Sprint1
 
             var channi = new GameObject("Tool_ChanniStrainer");
             if (parent != null) channi.transform.SetParent(parent, false);
-            channi.transform.localPosition = new Vector3(-0.18f, 0.98f, 0.28f);
+            channi.transform.localPosition = new Vector3(-0.18f, 0.908f, 0.28f);
             ProceduralMeshFactory.MakePrimitive("Rim", PrimitiveType.Cylinder, brassMat, channi.transform,
                 new Vector3(0f, 0.02f, 0f), Vector3.zero, new Vector3(0.10f, 0.014f, 0.10f));
             ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, GamePalette.MakeToon("Mat_S1Wood", GamePalette.AgedTeak),
@@ -127,7 +127,7 @@ namespace ChaiThela.Sprint1
 
             var gamchha = new GameObject("Prop_GamchhaCloth");
             if (parent != null) gamchha.transform.SetParent(parent, false);
-            gamchha.transform.localPosition = new Vector3(0.32f, 0.98f, -0.26f);
+            gamchha.transform.localPosition = new Vector3(0.32f, 0.908f, -0.26f);
             ProceduralMeshFactory.MakePrimitive("Cloth", PrimitiveType.Cube,
                 GamePalette.MakeToon("Mat_S1Gamchha", GamePalette.Vermilion), gamchha.transform,
                 Vector3.zero, Vector3.zero, new Vector3(0.22f, 0.024f, 0.16f));
@@ -138,7 +138,7 @@ namespace ChaiThela.Sprint1
 
             var lighter = new GameObject("Tool_Lighter_Matchbox");
             if (parent != null) lighter.transform.SetParent(parent, false);
-            lighter.transform.localPosition = new Vector3(-0.42f, 0.98f, -0.24f);
+            lighter.transform.localPosition = new Vector3(-0.42f, 0.908f, -0.24f);
             ProceduralMeshFactory.MakePrimitive("Box", PrimitiveType.Cube,
                 GamePalette.MakeToon("Mat_S1Match", GamePalette.Saffron), lighter.transform,
                 Vector3.zero, Vector3.zero, new Vector3(0.065f, 0.022f, 0.042f));
@@ -164,7 +164,7 @@ namespace ChaiThela.Sprint1
 
             var mixGo = new GameObject("Prop_NimbuMixer");
             if (parent != null) mixGo.transform.SetParent(parent, false);
-            mixGo.transform.localPosition = new Vector3(0.56f, 0.98f, -0.18f);
+            mixGo.transform.localPosition = new Vector3(0.56f, 0.908f, -0.18f);
             ProceduralMeshFactory.MakePrimitive("Base", PrimitiveType.Cylinder, tealMat, mixGo.transform,
                 new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(0.15f, 0.07f, 0.15f));
             ProceduralMeshFactory.MakePrimitive("Jar", PrimitiveType.Cylinder, glassMat, mixGo.transform,
