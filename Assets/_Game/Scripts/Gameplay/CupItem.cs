@@ -30,6 +30,16 @@ namespace ChaiThela.Gameplay
             get
             {
                 if (IsFilled) return "[E] Pick Up Chai (1/hand)";
+                if (!IsHeld && PlayerInteractor.Instance != null &&
+                    PlayerInteractor.Instance.ActiveHeld is CupItem heldCup &&
+                    heldCup != this && !heldCup.IsFilled && heldCup.Type == Type)
+                {
+                    if (StackCount < 6)
+                        return heldCup.StackCount > 1
+                            ? $"[E] Return 1 Cup to Stack ({StackCount}/6)"
+                            : $"[E] Return Cup to Stack ({StackCount}/6)";
+                    return "Stack Full (6/6)  ·  [E] Take 1";
+                }
                 if (!IsHeld && StackCount > 1) return "[E] Take 1  ·  [R] Stack (Hold [R]: Pick #)";
                 return "[E] Grab / Stack Cup";
             }
@@ -48,6 +58,13 @@ namespace ChaiThela.Gameplay
         {
             if (IsFilled) return;
             StackCount = Mathf.Clamp(StackCount + delta, 1, 6);
+            RebuildStackVisuals();
+        }
+
+        public void RemoveFromStack(int delta)
+        {
+            if (IsFilled || delta <= 0) return;
+            StackCount = Mathf.Clamp(StackCount - delta, 1, 6);
             RebuildStackVisuals();
         }
 
@@ -93,6 +110,20 @@ namespace ChaiThela.Gameplay
             if (heldPatila != null && !IsFilled && heldPatila.IsBrewComplete && heldPatila.ServingsRemaining > 0)
             {
                 heldPatila.PourIntoCup(this);
+                return;
+            }
+
+            // If holding a matching empty cup, return/stack it back on top of this world cup stack!
+            if (!IsHeld && !IsFilled && interactor.ActiveHeld is CupItem heldCup &&
+                heldCup != this && !heldCup.IsFilled && heldCup.Type == Type && StackCount < 6)
+            {
+                AddToStack(1);
+                if (heldCup.StackCount <= 1)
+                    interactor.ConsumeActiveHeld();
+                else
+                    heldCup.RemoveFromStack(1);
+                Audio.ProceduralAudioBank.Instance?.PlayClink();
+                EconomyDomain.Instance?.RaiseToast($"Stacked {Type} cup ({StackCount}/6)", GamePalette.UiSage);
                 return;
             }
 

@@ -91,6 +91,18 @@ namespace ChaiThela.Gameplay
         {
             get
             {
+                var interactor = PlayerInteractor.Instance;
+                var heldCup = GetReturnableCupFromActiveHand(interactor);
+                if (heldCup != null)
+                {
+                    if (heldCup.StackCount > 1)
+                        return $"[E] Return 1 Cup to Stack  ·  [RMB] Return All (×{heldCup.StackCount})";
+                    return "[E] Return Cup to Stack";
+                }
+
+                if (interactor != null && interactor.ActiveHeld is CupItem filledCup && filledCup.IsFilled && filledCup.Type == Type)
+                    return "Cannot stack filled cup!";
+
                 int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
                 if (stock <= 0) return "Order more via Phone [Tab]";
                 return "[E] Take 1  ·  [R] Stack (Hold [R]: Pick #)";
@@ -101,10 +113,69 @@ namespace ChaiThela.Gameplay
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
+            var returnable = GetReturnableCupFromActiveHand(interactor);
+            if (returnable != null)
+            {
+                TryReturnCup(interactor, returnable, 1);
+                return;
+            }
+
+            if (interactor != null && interactor.ActiveHeld is CupItem filledCup && filledCup.IsFilled && filledCup.Type == Type)
+            {
+                EconomyDomain.Instance?.RaiseToast("Can't return a filled cup to the empty stack!", GamePalette.UiVermilion);
+                return;
+            }
+
             TakeAmount(interactor, 1);
         }
 
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
+        public void OnSecondaryInteract(PlayerInteractor interactor)
+        {
+            var returnable = GetReturnableCupFromActiveHand(interactor);
+            if (returnable != null)
+                TryReturnCup(interactor, returnable, returnable.StackCount);
+        }
+
+        private CupItem GetReturnableCupFromActiveHand(PlayerInteractor interactor)
+        {
+            if (interactor == null) return null;
+            var cup = interactor.ActiveHeld as CupItem;
+            if (cup == null || cup.IsFilled || cup.Type != Type) return null;
+            return cup;
+        }
+
+        public bool TryReturnCup(PlayerInteractor interactor, CupItem cup, int count = 1)
+        {
+            if (interactor == null || cup == null) return false;
+            if (cup.IsFilled)
+            {
+                EconomyDomain.Instance?.RaiseToast("Can't return a filled cup to the empty stack!", GamePalette.UiVermilion);
+                return false;
+            }
+            if (cup.Type != Type)
+            {
+                EconomyDomain.Instance?.RaiseToast($"Wrong cup type! This stack holds {Type}.", GamePalette.UiVermilion);
+                return false;
+            }
+
+            int amount = Mathf.Clamp(count, 1, cup.StackCount);
+            if (amount >= cup.StackCount)
+            {
+                interactor.ConsumeActiveHeld();
+            }
+            else
+            {
+                cup.RemoveFromStack(amount);
+            }
+
+            EconomyDomain.Instance?.AddCups(Type, amount);
+            RefreshVisualStock();
+            ProceduralAudioBank.Instance?.PlayClink();
+            EconomyDomain.Instance?.RaiseToast(
+                amount > 1 ? $"Returned {amount} {Type} cups to stack" : $"Returned {Type} cup to stack",
+                GamePalette.UiSage);
+            return true;
+        }
 
         public int GetMaxTakeable(PlayerInteractor interactor)
         {
