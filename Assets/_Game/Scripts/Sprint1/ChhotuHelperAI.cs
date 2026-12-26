@@ -285,7 +285,7 @@ namespace ChaiThela.Sprint1
                             eco?.RecordSale(payout, tip, $"{target.Order.CustomerName} (Chhotu)");
                             ProceduralAudioBank.Instance?.PlayCashCascade();
                             SpeechBubble.Show(transform, mistake ? "Thodi cheeni kam/zyada ho gayi!" : "Order ready bhaiya! Ekdum kadak!", 2.8f, 2.35f);
-                            target.ForceSatisfiedLeave();
+                            target.ServeByChhotu(target.Order.PreferredCup);
                         }
                     }
                     break;

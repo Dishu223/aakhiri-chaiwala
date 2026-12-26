@@ -264,13 +264,18 @@ namespace ChaiThela.Gameplay
         }
 
         /// <summary>
-        /// Used by Chhotu Pourer automation to complete an order cleanly with satisfaction VFX.
+        /// Used by Chhotu Pourer automation so customers still sip (5.5s) and return glasses/trash!
         /// </summary>
         public void ForceSatisfiedLeave()
         {
+            ServeByChhotu(Order != null ? Order.PreferredCup : CupType.Paper);
+        }
+
+        public void ServeByChhotu(CupType servedType)
+        {
             if (State == CustomerState.Leaving) return;
             UI.GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 1.45f);
-            LeaveStall();
+            StartCoroutine(SipAndReturnRoutine(servedType));
         }
 
         private void LeaveStall()
