@@ -237,3 +237,23 @@ Strictly follows `asset_scale_spec.py` conventions (1 BU = 1 m, Z-up, front `-Y`
 | **`CoreCooking/`** | 21 | `Vessel_Patila_Chai`, `Vessel_Kadhai_Iron`, `Vessel_PressureCooker`, `Vessel_Tawa_Pan`, `Stove_Commercial_3Burner`, `Prop_GasCylinder_LPG`, `Cup_Kulhad_Terracotta`, `Cup_CuttingGlass_Fluted`, `Cup_Paper_Disposable`, `Tool_TeaSpoon_Brass`, `Tool_MortarPestle_Brass`, `Tool_ServingTray_Brass`, `Tool_PhoolJhaadu_Broom`, `Tool_WaterPipe_Hose`, `Prop_IngredientDabba_Spice`, `Prop_MilkJug_Steel`, `Prop_WaterJug_Blue`, `Food_DisplayCase_Samosa`, `Food_DisplayCase_Poha`, `Food_DisplayCase_BreadPakoda`, `Food_DisplayCase_Jalebi` |
 | **`CoreFurnitureAndWorld/`** | 12 | `Furn_PlasticStool_Red`, `Furn_FoldingChair_Blue`, `Furn_WoodenTable_Small`, `Prop_Dustbin_Blue`, `Vehicle_AutoRickshaw`, `Vehicle_DeliveryScooter`, `Env_Building_CornerShop_A`, `Env_Building_CornerShop_B`, `Env_NeemTree`, `Env_StreetLamp`, `Env_BusStop_Shelter`, `Env_Crossroads_Signpost` |
 | **`CoreCharacters/`** | 4 | `Char_NPC_Commuter_M`, `Char_NPC_Aunty_F`, `Char_NPC_Student_M`, `Char_NPC_DeliveryRider` |
+
+
+---
+
+## Hero Detail, Modularity & Dedicated Ingredients Pass (`19` Updated/New `.fbx` Assets — Macro QA `PASS`)
+
+> Upgraded inside `Assets/_Game/Art/BlenderSource/core_assets_master.blend` and signed off **`PASS`** in Round 2 macro close-up review by `blender-asset-qa-checker`.
+
+### Macro Close-Up Studio Renders
+- Hero Thelas (Modular interiors, spice ledges, hanging utensils, *nimbu-mirchi*, chai-cup emblems): `asset_previews/hero_thelas_closeup.png`
+- Hero Utensils (Brushed steel stove, smooth *tawa*, *kadhai* w/ samosas & pakodas, *patila*, cooker, *okhli-musal*, walnut tray): `asset_previews/hero_utensils_closeup.png`
+- Hero Ingredients (`9` NEW dedicated `.fbx` assets): `asset_previews/hero_ingredients_closeup.png`
+
+| Category | Count | Assets |
+|---|---:|---|
+| **`CoreThelas/` (upgraded)** | 3 | `Thela_Chatai_Starter`, `Thela_Basic_Chai`, `Thela_Flagship_Advanced` |
+| **`CoreCooking/` (upgraded)** | 7 | `Vessel_Patila_Chai`, `Vessel_Kadhai_Iron`, `Vessel_PressureCooker`, `Vessel_Tawa_Pan`, `Stove_Commercial_3Burner`, `Tool_MortarPestle_Brass`, `Tool_ServingTray_Brass` |
+| **`CoreIngredients/` (NEW)** | 9 | `Ing_Dabba_ChaiPatti`, `Ing_Dabba_Sugar`, `Ing_Dabba_Gud_Jaggery`, `Ing_Dabba_KaliMirch`, `Ing_Adrak_GingerRoot`, `Ing_Elaichi_CardamomPods`, `Ing_Nimbu_Lemons`, `Ing_Milk_PouchAndGlass`, `Ing_Biscuits_ParleG` |
+
+**Grand Total Studio Assets:** `36` Roadmap FBXs + `40` Core FBXs + `9` NEW Hero Ingredients FBXs = **`85` live QA-passed Blender FBX assets** (+ `24` curated `Sort Them Paws` FBXs = **`109` total assets**).
