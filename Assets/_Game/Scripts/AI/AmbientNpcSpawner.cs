@@ -133,10 +133,23 @@ namespace ChaiThela.Gameplay
                 int style = i % 3;
                 var visual = ProceduralMeshFactory.BuildStylizedNpc($"NPC_Style{style}", npc.transform,
                     skins[i % skins.Length], tops[i % tops.Length], bottoms[i % bottoms.Length], GamePalette.HairDark, style);
-                visual.AddComponent<BlenderAssetSlot>().AssetName = style == 0 ? "NPC_Commuter" : style == 1 ? "NPC_Aunty" : "NPC_Student";
+                string walkerKey = (i % 7) switch
+                {
+                    0 => "Char_Commuter",
+                    1 => "Char_Aunty",
+                    2 => "Char_Student",
+                    3 => "Char_CorporateExec",
+                    4 => "Char_Constable",
+                    5 => "Char_VloggerGuy",
+                    _ => "Char_VloggerWife"
+                };
+                if (BlenderAssetIntegrator.TryAttachByKey(npc, walkerKey, Vector3.zero, new Vector3(0f, 180f, 0f), 1.68f, true, false) != null)
+                {
+                    visual.SetActive(false);
+                }
 
                 var walker = npc.AddComponent<AmbientWalker>();
-                walker.Init(loop, (startIdx + 1) % loop.Length, visual.transform);
+                walker.Init(loop, (startIdx + 1) % loop.Length, visual.activeSelf ? visual.transform : npc.transform.Find(BlenderAssetIntegrator.VisualContainerName));
             }
         }
 
@@ -182,7 +195,9 @@ namespace ChaiThela.Gameplay
             Color skin = style == 0 ? GamePalette.SkinWarmA : style == 1 ? GamePalette.SkinWarmB : GamePalette.SkinWarmC;
             Color top = style == 0 ? GamePalette.ShirtSky : style == 1 ? GamePalette.SareeMagenta : GamePalette.HoodieMustard;
             var visual = ProceduralMeshFactory.BuildStylizedNpc($"CustomerVisual_{style}", go.transform, skin, top, GamePalette.TrousersSlate, GamePalette.HairDark, style);
-            visual.AddComponent<BlenderAssetSlot>().AssetName = style == 0 ? "NPC_Commuter" : style == 1 ? "NPC_Aunty" : "NPC_Student";
+            string custKey = style == 0 ? "Char_Commuter" : style == 1 ? "Char_Aunty" : "Char_Student";
+            var attachedCust = BlenderAssetIntegrator.TryAttachByKey(go, custKey, Vector3.zero, new Vector3(0f, 180f, 0f), 1.68f, true, false);
+            if (attachedCust != null) visual.SetActive(false);
 
             var cap = go.AddComponent<CapsuleCollider>();
             cap.center = new Vector3(0, 0.88f, 0);
@@ -191,7 +206,7 @@ namespace ChaiThela.Gameplay
             go.AddComponent<NpcHitReaction>();
 
             var agent = go.AddComponent<CustomerAgent>();
-            agent.Initialize(order, waitSpot, exitSpot, visual.transform);
+            agent.Initialize(order, waitSpot, exitSpot, attachedCust != null ? attachedCust.transform : visual.transform);
             agent.OnOrderClosed += HandleOrderClosed;
             ActiveCustomers.Add(agent);
             OnOrdersUpdated?.Invoke();

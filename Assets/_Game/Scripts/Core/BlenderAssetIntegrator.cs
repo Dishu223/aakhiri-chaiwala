@@ -257,7 +257,8 @@ namespace ChaiThela.Core
 #endif
             instance.name = prefab.name;
             instance.transform.localPosition = Vector3.zero;
-            instance.transform.localRotation = Quaternion.Euler(localEuler);
+            // Preserve the FBX prefab's own baked Z-up -> Y-up import rotation!
+            instance.transform.localRotation = Quaternion.Euler(localEuler) * prefab.transform.localRotation;
             instance.transform.localScale = Vector3.one;
 
             // Strip any colliders from visual-only hierarchy so parent physics/interactables stay intact

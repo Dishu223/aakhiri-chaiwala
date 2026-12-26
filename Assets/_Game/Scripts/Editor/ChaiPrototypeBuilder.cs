@@ -250,6 +250,23 @@ namespace ChaiThela.EditorTools
             // Clearly visible brass-handled Tea Spoon sitting atop the contrasting cloth runner!
             BuildSpoon(root.transform, brassMat, steelMat, new Vector3(-0.16f, 1.008f, 0.16f));
 
+            // Upgrade THELA chassis visual to our latest ultra-detailed Blender FBX (Thela_Basic_Chai.fbx)!
+            // Preserves all interactive props, stove, dabbe, cups, push handles, light switch & colliders!
+            if (BlenderAssetIntegrator.TryAttachByKey(root, "Thela_Basic", Vector3.zero, Vector3.zero, 2.28f, true, false) != null)
+            {
+                string[] hideParts = { "CabinetBody", "FrontPanel", "LowerTrim", "SteelDeck", "LowerShelf", "Wheel_FL", "Wheel_FR", "Wheel_BL", "Wheel_BR", "FramePole_0", "FramePole_1", "FramePole_2", "FramePole_3", "Cosmetic_Awning_Striped", "Cosmetic_Signboard_Top" };
+                for (int i = 0; i < hideParts.Length; i++)
+                {
+                    var t = root.transform.Find(hideParts[i]);
+                    if (t != null)
+                    {
+                        // Keep BoxCollider active on SteelDeck/CabinetBody so items still rest on the counter!
+                        var rs = t.GetComponentsInChildren<Renderer>(true);
+                        for (int r = 0; r < rs.Length; r++) rs[r].enabled = false;
+                    }
+                }
+            }
+
             return tc;
         }
 

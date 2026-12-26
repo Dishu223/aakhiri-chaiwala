@@ -119,8 +119,8 @@ namespace ChaiThela.World
             PlaceStreetProp(root.transform, "CrossroadsSignpost", "CrossroadsSign", new Vector3(-7.4f, 0.16f, 7.4f), 45f, 2.8f, true);
             PlaceStreetProp(root.transform, "StreetBench_NE", "Env_StreetBench_Desi", new Vector3(10.8f, 0.16f, 13.8f), 180f, 0.85f, true);
             PlaceStreetProp(root.transform, "StreetBench_SW", "Env_StreetBench_Desi", new Vector3(-11.8f, 0.16f, -15.5f), 0f, 0.85f, true);
-            PlaceStreetProp(root.transform, "PostBox_SE", "Env_PostBox_Red", new Vector3(8.8f, 0.16f, -12.8f), -90f, 1.25f, true, true, new Vector3(-90f, 0f, 0f));
-            PlaceStreetProp(root.transform, "PostBox_NW", "Env_PostBox_Red", new Vector3(-15.8f, 0.16f, 13.2f), 0f, 1.25f, true, true, new Vector3(-90f, 0f, 0f));
+            PlaceStreetProp(root.transform, "PostBox_SE", "Env_PostBox_Red", new Vector3(8.8f, 0.16f, -12.8f), -90f, 1.25f, true);
+            PlaceStreetProp(root.transform, "PostBox_NW", "Env_PostBox_Red", new Vector3(-15.8f, 0.16f, 13.2f), 0f, 1.25f, true);
             PlaceStreetProp(root.transform, "Planter_NW_A", "Env_Planter_Marigold", new Vector3(-11.8f, 0.16f, 10.6f), 15f, 0.90f, true);
             PlaceStreetProp(root.transform, "Planter_NE_A", "Env_Planter_Marigold", new Vector3(9.6f, 0.16f, 11.2f), -20f, 0.90f, true);
             PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "Prop_Chalkboard_ChaiMenu", new Vector3(-7.6f, 0.16f, 12.2f), 155f, 1.05f, true);
