@@ -20,6 +20,9 @@ namespace ChaiThela.Gameplay
         public ChaiPatila TargetPatila;
         public Transform FillMound;
         public int MaxDisplayStock = 20;
+        public const int WaterCapacityMl = 400;
+        public int CurrentWaterMl { get; private set; }
+        public bool HoldsWater => CurrentWaterMl > 0;
 
         public bool NeedsMortar => Ingredient == IngredientId.Adrak || Ingredient == IngredientId.Elaichi;
 
@@ -62,7 +65,7 @@ namespace ChaiThela.Gameplay
                 {
                     FillMound.gameObject.SetActive(true);
                     float t = Mathf.Clamp01((float)stock / Mathf.Max(1, MaxDisplayStock));
-                    FillMound.localPosition = new Vector3(FillMound.localPosition.x, Mathf.Lerp(0.032f, _baseMoundY, t), FillMound.localPosition.z);
+                    FillMound.localPosition = new Vector3(FillMound.localPosition.x, Mathf.Lerp(0.025f, 0.082f, t), FillMound.localPosition.z);
                     FillMound.localScale = new Vector3(_baseMoundScale.x, _baseMoundScale.y * Mathf.Lerp(0.35f, 1.0f, t), _baseMoundScale.z);
                 }
             }
@@ -107,6 +110,7 @@ namespace ChaiThela.Gameplay
         {
             get
             {
+                if (HoldsWater) return $"Dabba · Water ({CurrentWaterMl}/{WaterCapacityMl} ml)";
                 int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetStock(Ingredient) : 0;
                 return stock > 0 ? $"{DisplayName} ({stock} left)" : $"{DisplayName} (EMPTY)";
             }
@@ -133,9 +137,38 @@ namespace ChaiThela.Gameplay
 
         public bool CanInteract(PlayerInteractor interactor) => true;
 
+        public void OnSecondaryInteract(PlayerInteractor interactor)
+        {
+            if (HoldsWater)
+            {
+                CurrentWaterMl = 0;
+                ProceduralAudioBank.Instance?.PlayPour();
+                EconomyDomain.Instance?.RaiseToast("Emptied water from dabba.", GamePalette.UiBrass);
+                RefreshFillVisual();
+            }
+        }
+
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
             var held = interactor.ActiveHeld;
+            // Allow pouring water (up to 400ml) into any empty dabba!
+            if (held != null && held.Kind == ToolKind.WaterJug && (HoldsWater || (EconomyDomain.Instance != null && EconomyDomain.Instance.GetStock(Ingredient) <= 0)))
+            {
+                int add = Mathf.Min(100, WaterCapacityMl - CurrentWaterMl);
+                if (add > 0)
+                {
+                    CurrentWaterMl += add;
+                    ProceduralAudioBank.Instance?.PlayPour();
+                    Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.09f, Effects.FluidPourStream.WaterColor, 0.45f);
+                    EconomyDomain.Instance?.RaiseToast($"Filled dabba with water ({CurrentWaterMl}/{WaterCapacityMl} ml) · [RMB] Empty", GamePalette.ChaiWater);
+                    RefreshFillVisual();
+                }
+                else
+                {
+                    EconomyDomain.Instance?.RaiseToast("Dabba water full (400/400 ml)!", GamePalette.UiBrass);
+                }
+                return;
+            }
 
             // === RETURN SPICE BACK INTO DABBA (Spoon OR Hand!) ===
             if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop && held.LoadedSpice == Ingredient)
@@ -204,7 +237,5 @@ namespace ChaiThela.Gameplay
                 EconomyDomain.Instance?.RaiseToast($"Grab the Tea Spoon first to scoop {DisplayName}!", GamePalette.UiVermilion);
             }
         }
-
-        public void OnSecondaryInteract(PlayerInteractor interactor) { }
     }
 }

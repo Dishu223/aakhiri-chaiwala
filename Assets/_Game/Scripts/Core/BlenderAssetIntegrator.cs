@@ -192,11 +192,12 @@ namespace ChaiThela.Core
             Vector3 localEuler,
             float targetHeightOrWidth,
             bool fitByHeight = true,
-            bool disablePrimitiveRenderers = true)
+            bool disablePrimitiveRenderers = true,
+            bool centerXZ = true)
         {
             string path = ResolvePath(catalogKey);
             if (string.IsNullOrEmpty(path)) return null;
-            return AttachVisualModel(target, path, localOffset, localEuler, targetHeightOrWidth, fitByHeight, disablePrimitiveRenderers);
+            return AttachVisualModel(target, path, localOffset, localEuler, targetHeightOrWidth, fitByHeight, disablePrimitiveRenderers, centerXZ);
         }
 
         /// <summary>
@@ -211,7 +212,8 @@ namespace ChaiThela.Core
             Vector3 localEuler,
             float targetHeightOrWidth,
             bool fitByHeight = true,
-            bool disablePrimitiveRenderers = true)
+            bool disablePrimitiveRenderers = true,
+            bool centerXZ = true)
         {
             if (target == null || string.IsNullOrEmpty(fbxRelativePath))
                 return null;
@@ -290,11 +292,11 @@ namespace ChaiThela.Core
                     combined = CalculateLocalBounds(container, renderers);
                 }
 
-                // Center X/Z at localOffset.x/z and ground bottom (min.y) cleanly at localOffset.y
+                // Ground bottom (min.y) cleanly at localOffset.y; optionally preserve native X/Z pivot (e.g., Patila bowl center!)
                 Vector3 shift = new Vector3(
-                    localOffset.x - combined.center.x,
+                    centerXZ ? (localOffset.x - combined.center.x) : localOffset.x,
                     localOffset.y - combined.min.y,
-                    localOffset.z - combined.center.z);
+                    centerXZ ? (localOffset.z - combined.center.z) : localOffset.z);
                 instance.transform.localPosition += shift;
             }
             else

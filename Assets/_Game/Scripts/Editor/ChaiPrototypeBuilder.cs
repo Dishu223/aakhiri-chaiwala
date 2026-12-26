@@ -308,7 +308,7 @@ namespace ChaiThela.EditorTools
             var patMesh = ProceduralMeshFactory.CreatePatilaMesh();
             var patBodyObj = ProceduralMeshFactory.MakePart("PatilaBody", patMesh, steelMat, patGo.transform, Vector3.zero, Vector3.zero, Vector3.one);
             var patHandleObj = ProceduralMeshFactory.MakePrimitive("PatilaHandle", PrimitiveType.Cylinder, ironMat, patGo.transform, new Vector3(0.20f, 0.12f, 0), new Vector3(0, 0, 82), new Vector3(0.024f, 0.11f, 0.024f));
-            if (BlenderAssetIntegrator.TryAttachByKey(patGo, "Patila", Vector3.zero, Vector3.zero, 0.18f, true, false) != null)
+            if (BlenderAssetIntegrator.TryAttachByKey(patGo, "Patila", Vector3.zero, Vector3.zero, 0.16f, true, false, centerXZ: false) != null)
             {
                 patBodyObj.SetActive(false);
                 patHandleObj.SetActive(false);
@@ -440,7 +440,18 @@ namespace ChaiThela.EditorTools
             };
             bool fitH = id != IngredientId.Adrak && id != IngredientId.Elaichi;
             float sz = fitH ? 0.125f : 0.145f;
-            BlenderAssetIntegrator.TryAttachByKey(go, ingKey, Vector3.zero, Vector3.zero, sz, fitH, true);
+            if (BlenderAssetIntegrator.TryAttachByKey(go, ingKey, Vector3.zero, Vector3.zero, sz, fitH, true) != null)
+            {
+                // Keep FillMound visible & sized cleanly inside our 100% EMPTY hollow steel Blender dabba!
+                var mound = go.transform.Find("FillMound");
+                if (mound != null && !dabba.NeedsMortar)
+                {
+                    var mr = mound.GetComponent<Renderer>();
+                    if (mr != null) mr.enabled = true;
+                    mound.localPosition = new Vector3(0f, 0.082f, 0f);
+                    mound.localScale = new Vector3(0.095f, 0.032f, 0.095f);
+                }
+            }
         }
 
         private static void BuildJug(Transform parent, ToolKind kind, string label, Color liquidColor, Vector3 pos)

@@ -123,7 +123,14 @@ namespace ChaiThela.World
             PlaceStreetProp(root.transform, "PostBox_NW", "Env_PostBox_Red", new Vector3(-15.8f, 0.16f, 13.2f), 0f, 1.25f, true);
             PlaceStreetProp(root.transform, "Planter_NW_A", "Env_Planter_Marigold", new Vector3(-12.6f, 0.16f, 10.8f), 15f, 0.90f, true);
             PlaceStreetProp(root.transform, "Planter_NE_A", "Env_Planter_Marigold", new Vector3(9.6f, 0.16f, 11.2f), -20f, 0.90f, true);
-            PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "Prop_Chalkboard_ChaiMenu", new Vector3(-7.8f, 0.16f, 12.6f), 155f, 1.05f, true);
+            var chalkGo = PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "Prop_Chalkboard_ChaiMenu", new Vector3(-7.8f, 0.16f, 12.6f), 155f, 1.05f, true);
+            if (chalkGo != null)
+            {
+                var sb = chalkGo.AddComponent<ChaiThela.Sprint1.CustomSignboardInteract>();
+                sb.IsPriceBoard = true;
+                sb.CustomTitle = "EK CUP AUR";
+                sb.PromptLabel = "Chalkboard Menu";
+            }
             PlaceStreetProp(root.transform, "Cycle_Parked_A", "Prop_Cycle_Desi", new Vector3(-14.2f, 0.16f, 14.2f), 72f, 1.05f, true);
             PlaceStreetProp(root.transform, "Scooter_Parked", "DeliveryScooter", new Vector3(-16.8f, 0.16f, 15.0f), 160f, 1.18f, true);
             PlaceStreetProp(root.transform, "DoodhCan_Corner", "Prop_DoodhCan_Milk", new Vector3(-11.9f, 0.16f, 11.8f), 30f, 0.62f, true);
@@ -135,7 +142,7 @@ namespace ChaiThela.World
             return root;
         }
 
-        private static void PlaceStreetProp(Transform parent, string name, string catalogKey, Vector3 pos, float yaw, float targetSize, bool addCollider, bool fitByHeight = true, Vector3 localEuler = default)
+        private static GameObject PlaceStreetProp(Transform parent, string name, string catalogKey, Vector3 pos, float yaw, float targetSize, bool addCollider, bool fitByHeight = true, Vector3 localEuler = default)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -145,7 +152,7 @@ namespace ChaiThela.World
             if (visual == null)
             {
                 Object.DestroyImmediate(go);
-                return;
+                return null;
             }
             if (addCollider)
             {
@@ -155,6 +162,7 @@ namespace ChaiThela.World
                 col.size = new Vector3(sx, sy, sx);
                 col.center = new Vector3(0f, sy * 0.5f, 0f);
             }
+            return go;
         }
 
         private static void BuildRowBuildings(Transform parent, Vector3 pos, float yaw, Color[] palette, string[] labels, int idx)
