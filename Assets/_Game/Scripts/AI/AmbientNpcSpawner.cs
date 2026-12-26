@@ -14,14 +14,17 @@ namespace ChaiThela.Gameplay
         public Transform VisualRoot;
 
         private NavMeshAgent _agent;
+        private HumanoidProceduralRig _rig;
         private int _index;
         private float _bob;
+        private float _waypointCooldown;
 
         public void Init(Vector3[] waypoints, int startIdx, Transform visual)
         {
             Waypoints = waypoints;
             _index = startIdx;
             VisualRoot = visual;
+            _rig = GetComponent<HumanoidProceduralRig>();
 
             _agent = gameObject.AddComponent<NavMeshAgent>();
             _agent.speed = UnityEngine.Random.Range(1.25f, 1.9f);
@@ -36,17 +39,33 @@ namespace ChaiThela.Gameplay
         {
             if (_agent == null || !_agent.isOnNavMesh || Waypoints == null || Waypoints.Length == 0) return;
 
-            if (!_agent.pathPending && _agent.remainingDistance < 0.7f)
+            if (_waypointCooldown > 0f)
+                _waypointCooldown -= Time.deltaTime;
+
+            float advanceDist = Mathf.Max(_agent.stoppingDistance + 0.35f, 0.75f);
+            if (_waypointCooldown <= 0f && !_agent.pathPending && _agent.hasPath && _agent.remainingDistance <= advanceDist)
             {
                 _index = (_index + 1) % Waypoints.Length;
                 _agent.SetDestination(Waypoints[_index]);
+                _waypointCooldown = 0.45f;
             }
 
-            if (VisualRoot != null && _agent.velocity.sqrMagnitude > 0.05f)
+            if (_rig == null)
+                _rig = GetComponent<HumanoidProceduralRig>();
+
+            if (VisualRoot != null)
             {
-                _bob += Time.deltaTime * 10f;
-                VisualRoot.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_bob)) * 0.04f, 0f);
-                VisualRoot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(_bob * 0.5f) * 2.0f);
+                if (_rig != null)
+                {
+                    VisualRoot.localPosition = Vector3.zero;
+                    VisualRoot.localRotation = Quaternion.identity;
+                }
+                else if (_agent.velocity.sqrMagnitude > 0.05f)
+                {
+                    _bob += Time.deltaTime * 10f;
+                    VisualRoot.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_bob)) * 0.04f, 0f);
+                    VisualRoot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(_bob * 0.5f) * 2.0f);
+                }
             }
         }
     }

@@ -20,6 +20,14 @@ namespace ChaiThela.Core
         /// </summary>
         public static readonly Dictionary<string, string> AssetCatalog = new Dictionary<string, string>
         {
+            // 6 Snap-Fit Modular Thela Cosmetics (pixel-matched to bare Thela_Basic_Chai.fbx!)
+            { "Cosm_Awning_Striped_Classic",  "Assets/_Game/Art/BlenderExports/ThelaCosmetics/Cosm_Awning_Striped_Classic.fbx" },
+            { "Cosm_Awning_RoyalTeal_Tin",    "Assets/_Game/Art/BlenderExports/ThelaCosmetics/Cosm_Awning_RoyalTeal_Tin.fbx" },
+            { "Cosm_Awning_BlueTirpal",       "Assets/_Game/Art/BlenderExports/ThelaCosmetics/Cosm_Awning_BlueTirpal.fbx" },
+            { "Cosm_Tablecloth_Marigold",     "Assets/_Game/Art/BlenderExports/ThelaCosmetics/Cosm_Tablecloth_Marigold.fbx" },
+            { "Cosm_Garland_MarigoldToran",   "Assets/_Game/Art/BlenderExports/ThelaCosmetics/Cosm_Garland_MarigoldToran.fbx" },
+            { "Cosm_Signboard_VintageBrass",  "Assets/_Game/Art/BlenderExports/ThelaCosmetics/Cosm_Signboard_VintageBrass.fbx" },
+
             // 16 Mixamo-Compatible Humanoid Rigged Indian Characters (21 bones each)
             { "Rigged_Commuter_Rajesh",   "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Commuter_Rajesh.fbx" },
             { "Rigged_Aunty_Sunita",      "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Aunty_Sunita.fbx" },

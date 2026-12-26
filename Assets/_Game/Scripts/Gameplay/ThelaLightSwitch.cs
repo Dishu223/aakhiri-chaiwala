@@ -19,11 +19,14 @@ namespace ChaiThela.Gameplay
         public bool CanInteract(PlayerInteractor interactor) => Owner != null;
 
         private Coroutine _seqRoutine;
+        private bool _targetOn;
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
             if (Owner == null) return;
-            bool nextOn = !Owner.MasterLightsOn;
+            bool currentTarget = _seqRoutine != null ? _targetOn : Owner.MasterLightsOn;
+            bool nextOn = !currentTarget;
+            _targetOn = nextOn;
             if (Lever != null)
                 Lever.localEulerAngles = new Vector3(nextOn ? -28f : 28f, 0f, 0f);
             ProceduralAudioBank.Instance?.PlayClick();
@@ -63,6 +66,7 @@ namespace ChaiThela.Gameplay
                         ProceduralAudioBank.Instance?.PlayClink();
                         yield return new WaitForSeconds(0.08f);
                     }
+                    for (int i = 0; i < n; i++) SetBulbChildState(Owner.SlotWarmBulbs.transform.GetChild(i), true);
                 }
                 EconomyDomain.Instance?.RaiseToast("Evening bulbs lit!", GamePalette.Marigold);
             }
@@ -77,6 +81,7 @@ namespace ChaiThela.Gameplay
                         ProceduralAudioBank.Instance?.PlayClick();
                         yield return new WaitForSeconds(0.075f);
                     }
+                    for (int i = 0; i < n; i++) SetBulbChildState(Owner.SlotWarmBulbs.transform.GetChild(i), false);
                 }
                 Owner.SetMasterLights(false);
                 EconomyDomain.Instance?.RaiseToast("Thela Lights OFF", GamePalette.UiBrass);

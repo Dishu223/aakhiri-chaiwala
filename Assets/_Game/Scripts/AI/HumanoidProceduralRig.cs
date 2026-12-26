@@ -32,11 +32,14 @@ namespace ChaiThela.Gameplay
         private Vector3 _hipsBasePos;
         private NavMeshAgent _agent;
         private float _phase;
+        private float _walkPhase;
+        private float _blendSpeed = 12f;
 
         private void Start()
         {
             _agent = GetComponent<NavMeshAgent>();
             _phase = Random.Range(0f, 10f);
+            _walkPhase = _phase;
             TryBindBones();
         }
 
@@ -70,91 +73,127 @@ namespace ChaiThela.Gameplay
                 if (!_bonesBound) return;
             }
 
+            if (_agent == null)
+                _agent = GetComponent<NavMeshAgent>();
+
             float speed = (_agent != null && _agent.isActiveAndEnabled && _agent.isOnNavMesh)
                 ? _agent.velocity.magnitude : 0f;
 
-            if (IsSeated) CurrentState = RigPoseState.Sit;
-            else if (IsDrinking) CurrentState = RigPoseState.Drink;
-            else if (speed > 0.15f) CurrentState = RigPoseState.Walk;
-            else CurrentState = RigPoseState.Idle;
+            // State selection with clean hysteresis to prevent rapid Idle <-> Walk flicker
+            if (IsSeated)
+            {
+                CurrentState = RigPoseState.Sit;
+            }
+            else if (IsDrinking)
+            {
+                CurrentState = RigPoseState.Drink;
+            }
+            else if (CurrentState == RigPoseState.Walk)
+            {
+                if (speed < 0.08f) CurrentState = RigPoseState.Idle;
+            }
+            else
+            {
+                if (speed > 0.25f) CurrentState = RigPoseState.Walk;
+                else CurrentState = RigPoseState.Idle;
+            }
 
+            float dt = Time.deltaTime;
             float t = Time.time + _phase;
             float breathe = Mathf.Sin(t * 2.2f);
+            float blend = 1f - Mathf.Exp(-_blendSpeed * dt);
 
-            // Reset hips height cleanly before posing
-            if (_hips != null)
-                _hips.localPosition = CurrentState == RigPoseState.Sit
-                    ? _hipsBasePos + new Vector3(0f, -0.34f, 0f)
-                    : _hipsBasePos + new Vector3(0f, CurrentState == RigPoseState.Walk ? Mathf.Abs(Mathf.Sin(t * 7.5f)) * 0.03f : breathe * 0.008f, 0f);
+            if (CurrentState == RigPoseState.Walk)
+                _walkPhase += dt * Mathf.Clamp(speed * 4.5f, 4.5f, 9f);
+
+            // Compute target poses once per bone (zero double-writes or fighting)
+            Vector3 targetHipsOffset = Vector3.zero;
+            Vector3 chestOff = new Vector3(breathe * 1.4f, 0f, 0f);
+            Vector3 headOff = new Vector3(0f, Mathf.Sin(t * 0.7f) * 8f, 0f);
+            Vector3 lUAOff = new Vector3(0f, 0f, -54f + breathe * 1.5f);
+            Vector3 rUAOff = new Vector3(0f, 0f, 54f - breathe * 1.5f);
+            Vector3 lLAOff = new Vector3(-10f, 0f, 0f);
+            Vector3 rLAOff = new Vector3(-10f, 0f, 0f);
+            Vector3 lULOff = Vector3.zero;
+            Vector3 rULOff = Vector3.zero;
+            Vector3 lLLOff = Vector3.zero;
+            Vector3 rLLOff = Vector3.zero;
 
             switch (CurrentState)
             {
                 case RigPoseState.Idle:
-                    ApplyArmsDown(breathe);
-                    SetRot(_lUpperLeg, _lULBase, Vector3.zero);
-                    SetRot(_rUpperLeg, _rULBase, Vector3.zero);
-                    SetRot(_lLowerLeg, _lLLBase, Vector3.zero);
-                    SetRot(_rLowerLeg, _rLLBase, Vector3.zero);
-                    SetRot(_chest, _chestBase, new Vector3(breathe * 1.4f, 0f, 0f));
-                    SetRot(_head, _headBase, new Vector3(0f, Mathf.Sin(t * 0.7f) * 8f, 0f));
+                    targetHipsOffset = new Vector3(0f, breathe * 0.008f, 0f);
                     break;
 
                 case RigPoseState.Walk:
-                    float stride = Mathf.Sin(t * 7.8f);
+                    float stride = Mathf.Sin(_walkPhase);
                     float opp = -stride;
-                    // Real alternating leg stride + knee bend
-                    SetRot(_lUpperLeg, _lULBase, new Vector3(stride * 28f, 0f, 0f));
-                    SetRot(_rUpperLeg, _rULBase, new Vector3(opp * 28f, 0f, 0f));
-                    SetRot(_lLowerLeg, _lLLBase, new Vector3(Mathf.Max(0f, -stride) * 32f, 0f, 0f));
-                    SetRot(_rLowerLeg, _rLLBase, new Vector3(Mathf.Max(0f, -opp) * 32f, 0f, 0f));
-                    // Arms dropped by sides + natural opposite swing!
-                    SetRot(_lUpperArm, _lUABase, new Vector3(opp * 24f, 0f, -54f));
-                    SetRot(_rUpperArm, _rUABase, new Vector3(stride * 24f, 0f, 54f));
-                    SetRot(_lLowerArm, _lLABase, new Vector3(-16f, 0f, 0f));
-                    SetRot(_rLowerArm, _rLABase, new Vector3(-16f, 0f, 0f));
-                    SetRot(_chest, _chestBase, new Vector3(4f, stride * 4f, 0f));
-                    SetRot(_head, _headBase, Vector3.zero);
+                    targetHipsOffset = new Vector3(0f, Mathf.Abs(stride) * 0.025f, 0f);
+                    lULOff = new Vector3(stride * 28f, 0f, 0f);
+                    rULOff = new Vector3(opp * 28f, 0f, 0f);
+                    lLLOff = new Vector3(Mathf.Max(0f, -stride) * 32f, 0f, 0f);
+                    rLLOff = new Vector3(Mathf.Max(0f, -opp) * 32f, 0f, 0f);
+                    lUAOff = new Vector3(opp * 24f, 0f, -54f);
+                    rUAOff = new Vector3(stride * 24f, 0f, 54f);
+                    lLAOff = new Vector3(-16f, 0f, 0f);
+                    rLAOff = new Vector3(-16f, 0f, 0f);
+                    chestOff = new Vector3(4f, stride * 4f, 0f);
+                    headOff = Vector3.zero;
                     break;
 
                 case RigPoseState.Sit:
-                    // Natural 90-degree bent-knee seated pose!
-                    SetRot(_lUpperLeg, _lULBase, new Vector3(-86f, 0f, -4f));
-                    SetRot(_rUpperLeg, _rULBase, new Vector3(-86f, 0f, 4f));
-                    SetRot(_lLowerLeg, _lLLBase, new Vector3(86f, 0f, 0f));
-                    SetRot(_rLowerLeg, _rLLBase, new Vector3(86f, 0f, 0f));
+                    targetHipsOffset = new Vector3(0f, -0.34f, 0f);
+                    // Natural 90-degree bent-knee seated pose
+                    lULOff = new Vector3(-86f, 0f, -4f);
+                    rULOff = new Vector3(-86f, 0f, 4f);
+                    lLLOff = new Vector3(86f, 0f, 0f);
+                    rLLOff = new Vector3(86f, 0f, 0f);
                     // Arms relaxed resting onto lap
-                    SetRot(_lUpperArm, _lUABase, new Vector3(-18f, 0f, -50f));
-                    SetRot(_rUpperArm, _rUABase, new Vector3(-18f, 0f, 50f));
-                    SetRot(_lLowerArm, _lLABase, new Vector3(-42f, 0f, 0f));
-                    SetRot(_rLowerArm, _rLABase, new Vector3(-42f, 0f, 0f));
-                    SetRot(_chest, _chestBase, new Vector3(breathe * 1.2f, 0f, 0f));
-                    SetRot(_head, _headBase, new Vector3(0f, Mathf.Sin(t * 0.9f) * 10f, 0f));
+                    lUAOff = new Vector3(-18f, 0f, -50f);
+                    rUAOff = new Vector3(-18f, 0f, 50f);
+                    lLAOff = new Vector3(-42f, 0f, 0f);
+                    rLAOff = new Vector3(-42f, 0f, 0f);
+                    chestOff = new Vector3(breathe * 1.2f, 0f, 0f);
+                    headOff = new Vector3(0f, Mathf.Sin(t * 0.9f) * 10f, 0f);
+                    if (IsDrinking)
+                    {
+                        float sitSip = Mathf.Sin(t * 2.4f) * 0.5f + 0.5f;
+                        rUAOff = new Vector3(-52f - sitSip * 26f, -12f, 42f);
+                        rLAOff = new Vector3(-68f - sitSip * 22f, 0f, 0f);
+                        headOff = new Vector3(sitSip * -12f, 0f, 0f);
+                    }
                     break;
 
                 case RigPoseState.Drink:
-                    ApplyArmsDown(breathe);
-                    // Right arm raises smoothly to mouth to sip!
-                    float sip = (Mathf.Sin(t * 2.4f) * 0.5f + 0.5f);
-                    SetRot(_rUpperArm, _rUABase, new Vector3(-52f - sip * 26f, -12f, 42f));
-                    SetRot(_rLowerArm, _rLABase, new Vector3(-68f - sip * 22f, 0f, 0f));
-                    SetRot(_head, _headBase, new Vector3(sip * -12f, 0f, 0f));
+                    targetHipsOffset = new Vector3(0f, breathe * 0.008f, 0f);
+                    // Right arm raises smoothly to mouth to sip
+                    float sip = Mathf.Sin(t * 2.4f) * 0.5f + 0.5f;
+                    rUAOff = new Vector3(-52f - sip * 26f, -12f, 42f);
+                    rLAOff = new Vector3(-68f - sip * 22f, 0f, 0f);
+                    headOff = new Vector3(sip * -12f, 0f, 0f);
                     break;
             }
+
+            if (_hips != null)
+                _hips.localPosition = Vector3.Lerp(_hips.localPosition, _hipsBasePos + targetHipsOffset, blend);
+
+            BlendRot(_chest, _chestBase, chestOff, blend);
+            BlendRot(_head, _headBase, headOff, blend);
+            BlendRot(_lUpperArm, _lUABase, lUAOff, blend);
+            BlendRot(_rUpperArm, _rUABase, rUAOff, blend);
+            BlendRot(_lLowerArm, _lLABase, lLAOff, blend);
+            BlendRot(_rLowerArm, _rLABase, rLAOff, blend);
+            BlendRot(_lUpperLeg, _lULBase, lULOff, blend);
+            BlendRot(_rUpperLeg, _rULBase, rULOff, blend);
+            BlendRot(_lLowerLeg, _lLLBase, lLLOff, blend);
+            BlendRot(_rLowerLeg, _rLLBase, rLLOff, blend);
         }
 
-        private void ApplyArmsDown(float breathe)
-        {
-            // Bring A-pose arms comfortably down beside the hips (zero T-pose!)
-            SetRot(_lUpperArm, _lUABase, new Vector3(0f, 0f, -54f + breathe * 1.5f));
-            SetRot(_rUpperArm, _rUABase, new Vector3(0f, 0f, 54f - breathe * 1.5f));
-            SetRot(_lLowerArm, _lLABase, new Vector3(-10f, 0f, 0f));
-            SetRot(_rLowerArm, _rLABase, new Vector3(-10f, 0f, 0f));
-        }
-
-        private static void SetRot(Transform tr, Quaternion baseRot, Vector3 localEulerOffset)
+        private static void BlendRot(Transform tr, Quaternion baseRot, Vector3 localEulerOffset, float blend)
         {
             if (tr == null) return;
-            tr.localRotation = baseRot * Quaternion.Euler(localEulerOffset);
+            Quaternion target = baseRot * Quaternion.Euler(localEulerOffset);
+            tr.localRotation = Quaternion.Slerp(tr.localRotation, target, blend);
         }
     }
 }

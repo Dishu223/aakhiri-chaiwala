@@ -181,12 +181,12 @@ namespace ChaiThela.EditorTools
             for (int i = 0; i < 4; i++)
                 ProceduralMeshFactory.MakePrimitive($"FramePole_{i}", PrimitiveType.Cylinder, ironMat, root.transform, poles[i], Vector3.zero, new Vector3(0.042f, 0.62f, 0.042f));
 
-            // === MODULAR COSMETICS (toggle live with [C]!) ===
-            tc.SlotAwning = BuildCosmeticAwning(root.transform, accentMat);
+            // === MODULAR COSMETICS (snap-fit Blender FBXs, toggle live with [C]!) ===
+            tc.SlotAwning = BuildModularCosmeticSlot(root.transform, "Cosmetic_Awning_Striped", "Cosm_Awning_Striped_Classic");
             tc.SlotWarmBulbs = BuildCosmeticWarmBulbs(root.transform, tc);
             tc.SlotDiwaliJhalar = BuildCosmeticDiwaliJhalar(root.transform, tc, brassMat);
-            tc.SlotMarigoldGarland = BuildCosmeticMarigoldGarland(root.transform);
-            tc.SlotSignboard = BuildCosmeticSignboard(root.transform, brassMat, accentMat);
+            tc.SlotMarigoldGarland = BuildModularCosmeticSlot(root.transform, "Cosmetic_Garland_Marigold", "Cosm_Garland_MarigoldToran");
+            tc.SlotSignboard = BuildModularCosmeticSlot(root.transform, "Cosmetic_Signboard", "Cosm_Signboard_VintageBrass");
             tc.SlotGlassShowcase = BuildCosmeticGlassShowcase(root.transform, brassMat);
             tc.SlotBellAndRadio = BuildCosmeticBellAndRadio(root.transform, brassMat);
 
@@ -618,6 +618,15 @@ namespace ChaiThela.EditorTools
             var disp = go.AddComponent<CupStackDispenser>();
             disp.Type = type;
             disp.DisplayName = label;
+        }
+
+        private static GameObject BuildModularCosmeticSlot(Transform parent, string objName, string catalogKey)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = Vector3.zero;
+            BlenderAssetIntegrator.TryAttachByKey(go, catalogKey, Vector3.zero, Vector3.zero, 0f, true, false, centerXZ: false);
+            return go;
         }
 
         private static GameObject BuildCosmeticAwning(Transform parent, Material accentMat)

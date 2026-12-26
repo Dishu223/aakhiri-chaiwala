@@ -28,10 +28,17 @@ namespace ChaiThela.Gameplay
         private Vector3 _lastStallPos;
         private float _walkBob;
         private Transform _visualRoot;
+        private HumanoidProceduralRig _rig;
         private SeatSpot _claimedSeat;
         private bool _isSeated;
         private float _fallTimer;
         private bool _fallingToFlee;
+
+        private HumanoidProceduralRig GetRig()
+        {
+            if (_rig == null) _rig = GetComponent<HumanoidProceduralRig>();
+            return _rig;
+        }
 
         public string PromptTitle
         {
@@ -144,7 +151,16 @@ namespace ChaiThela.Gameplay
             _claimedSeat = null;
             _isSeated = false;
             if (Order != null) Order.IsSeated = false;
-            ApplyLegPose(false);
+            var rig = GetRig();
+            if (rig != null)
+            {
+                rig.IsSeated = false;
+                rig.IsDrinking = false;
+            }
+            else
+            {
+                ApplyLegPose(false);
+            }
             State = CustomerState.Leaving;
             OnOrderClosed?.Invoke(this);
 
@@ -169,8 +185,14 @@ namespace ChaiThela.Gameplay
             if (_isSeated)
             {
                 _isSeated = false;
+                var rig = GetRig();
+                if (rig != null) rig.IsSeated = false;
                 if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
-                if (_agent != null && _agent.isOnNavMesh) _agent.enabled = true;
+            }
+            if (_agent != null)
+            {
+                if (!_agent.enabled) _agent.enabled = true;
+                if (_agent.isOnNavMesh) _agent.isStopped = false;
             }
         }
 
@@ -222,14 +244,14 @@ namespace ChaiThela.Gameplay
             State = CustomerState.Leaving;
             UI.SpeechBubble.Show(transform, "Ah, ekdum kadak!", 2.8f, 2.35f);
 
-            var sipRig = GetComponent<HumanoidProceduralRig>();
+            var sipRig = GetRig();
             if (sipRig != null) sipRig.IsDrinking = true;
             float sipTime = 5.5f;
             float elapsed = 0f;
             while (elapsed < sipTime)
             {
                 elapsed += Time.deltaTime;
-                if (_visualRoot != null)
+                if (sipRig == null && _visualRoot != null)
                     _visualRoot.localEulerAngles = new Vector3(Mathf.Sin(elapsed * 2.2f) * 3.5f, 0f, 0f);
                 yield return null;
             }
@@ -376,27 +398,35 @@ namespace ChaiThela.Gameplay
                 }
             }
 
-            // Walk bob / NATURAL SEATED POSE (bent legs + seated hips cleanly atop stool/chair!)
-            bool moving = !_isSeated && _agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.08f;
+            // Walk bob / NATURAL SEATED POSE (skip legacy bob/lean when HumanoidProceduralRig is active!)
+            var rig = GetRig();
+            bool hasRig = rig != null;
+            bool moving = !_isSeated && _agent != null && _agent.enabled && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.08f;
             if (_visualRoot != null)
             {
                 if (_isSeated)
                 {
                     if (_claimedSeat != null)
-                        transform.position = new Vector3(_claimedSeat.transform.position.x, _claimedSeat.transform.position.y, _claimedSeat.transform.position.z);
-                    bool isBlenderRig = _visualRoot.name == Core.BlenderAssetIntegrator.VisualContainerName
-                        || (_visualRoot.parent != null && _visualRoot.parent.name == Core.BlenderAssetIntegrator.VisualContainerName);
-                    if (isBlenderRig)
                     {
-                        var rig = GetComponent<HumanoidProceduralRig>();
-                        if (rig != null) rig.IsSeated = true;
+                        Vector3 seatTarget = _claimedSeat.transform.position;
+                        transform.position = Vector3.Lerp(transform.position, seatTarget, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                    }
+                    if (hasRig)
+                    {
+                        rig.IsSeated = true;
                         _visualRoot.localPosition = Vector3.zero;
-                        _visualRoot.localEulerAngles = Vector3.zero;
+                        _visualRoot.localRotation = Quaternion.identity;
                     }
                     else
                     {
                         ApplyLegPose(true);
                     }
+                }
+                else if (hasRig)
+                {
+                    rig.IsSeated = false;
+                    _visualRoot.localPosition = Vector3.zero;
+                    _visualRoot.localRotation = Quaternion.identity;
                 }
                 else if (moving)
                 {
@@ -416,14 +446,15 @@ namespace ChaiThela.Gameplay
             if (State == CustomerState.Approaching)
             {
                 float d = Vector3.Distance(transform.position, _waitSpot);
-                if (d < 0.72f || (_agent != null && _agent.isOnNavMesh && !_agent.pathPending && _agent.remainingDistance < 0.45f))
+                bool agentArrived = _agent != null && _agent.enabled && _agent.isOnNavMesh && !_agent.pathPending && _agent.hasPath && _agent.remainingDistance < 0.45f;
+                if (d < 0.72f || agentArrived)
                 {
                     State = CustomerState.WaitingOrder;
-                    if (_agent != null && _agent.isOnNavMesh) _agent.isStopped = true;
+                    if (_agent != null && _agent.enabled && _agent.isOnNavMesh) _agent.isStopped = true;
 
                     if (_claimedSeat != null)
                     {
-                        transform.position = new Vector3(_claimedSeat.transform.position.x, _claimedSeat.transform.position.y, _claimedSeat.transform.position.z);
+                        if (_agent != null && _agent.enabled) _agent.enabled = false;
                         _isSeated = true;
                         if (Order != null) Order.IsSeated = true;
                     }
