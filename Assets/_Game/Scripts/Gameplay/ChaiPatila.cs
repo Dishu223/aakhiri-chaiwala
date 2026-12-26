@@ -414,12 +414,29 @@ namespace ChaiThela.Gameplay
             return parts.Count == 0 ? "Empty" : string.Join(", ", parts);
         }
 
+        private void Start() => UpdateVisuals();
+
         private void UpdateVisuals()
         {
+            bool isEmpty = GetTotalIngredientCount() == 0 && !IsBrewComplete;
+
+            // Hide baked chai liquid meshes inside Blender Vessel_Patila_Chai.fbx when empty!
+            var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+            if (vis != null)
+            {
+                var rs = vis.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < rs.Length; i++)
+                {
+                    string n = rs[i].gameObject.name.ToLowerInvariant();
+                    if (n.Contains("liquid") || n.Contains("fill") || n.Contains("brew") || n.Contains("surface"))
+                        rs[i].enabled = !isEmpty;
+                }
+            }
+
             if (LiquidDisc != null)
             {
                 float countNorm = Mathf.Clamp01(GetLiquidCount() / 3f);
-                if (GetTotalIngredientCount() == 0 && !IsBrewComplete)
+                if (isEmpty)
                 {
                     LiquidDisc.gameObject.SetActive(false);
                 }

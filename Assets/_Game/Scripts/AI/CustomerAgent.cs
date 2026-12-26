@@ -221,6 +221,16 @@ namespace ChaiThela.Gameplay
             LeaveStall();
         }
 
+        /// <summary>
+        /// Used by Chhotu Pourer automation to complete an order cleanly with satisfaction VFX.
+        /// </summary>
+        public void ForceSatisfiedLeave()
+        {
+            if (State == CustomerState.Leaving) return;
+            UI.GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 1.45f);
+            LeaveStall();
+        }
+
         private void LeaveStall()
         {
             ReleaseSeat();

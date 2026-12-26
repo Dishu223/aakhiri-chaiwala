@@ -86,14 +86,32 @@ namespace ChaiThela.Sprint1
             if (CleanCupCount > 0)
             {
                 TakeCleanCups();
+                return;
             }
-            else if (DirtyCupCount + CleanCupCount < Capacity)
-            {
-                AddDirtyCup(1);
-            }
-            else
+
+            if (DirtyCupCount + CleanCupCount >= Capacity)
             {
                 EconomyDomain.Instance?.RaiseToast("Dishwasher is full! Wait for wash cycle.", GamePalette.UiBrass);
+                return;
+            }
+
+            // Require holding an empty/dirty cup or plate — never run empty-handed!
+            var held = interactor != null ? interactor.ActiveHeld : null;
+            var heldCup = held != null ? held.GetComponent<CupItem>() : null;
+            if (heldCup == null || heldCup.IsFilled)
+            {
+                ProceduralAudioBank.Instance?.PlayBad();
+                EconomyDomain.Instance?.RaiseToast("Hold empty/dirty cups or plates to load into Dishwasher!", GamePalette.UiVermilion);
+                return;
+            }
+
+            int loadCount = Mathf.Min(heldCup.StackCount, Capacity - (DirtyCupCount + CleanCupCount));
+            if (loadCount > 0 && AddDirtyCup(loadCount))
+            {
+                if (loadCount >= heldCup.StackCount)
+                    interactor.ConsumeActiveHeld();
+                else
+                    heldCup.RemoveFromStack(loadCount);
             }
         }
 

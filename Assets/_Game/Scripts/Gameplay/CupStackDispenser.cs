@@ -62,11 +62,20 @@ namespace ChaiThela.Gameplay
 
             int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
             int visCount = Mathf.Clamp(stock, 0, MaxVisibleStack);
+            string fbxKey = Type == CupType.Kulhad ? "Cup_Kulhad"
+                          : Type == CupType.CuttingGlass ? "Cup_CuttingGlass"
+                          : "Cup_Paper";
             for (int i = 0; i < visCount; i++)
             {
-                var c = ProceduralMeshFactory.MakePart($"Stack_{i}", _cupMesh, _cupMat, transform,
-                    new Vector3(0, i * 0.036f, 0), Vector3.zero, Vector3.one);
-                _visualCups.Add(c);
+                var slot = new GameObject($"Stack_{i}");
+                slot.transform.SetParent(transform, false);
+                slot.transform.localPosition = new Vector3(0f, i * 0.042f, 0f);
+                if (BlenderAssetIntegrator.TryAttachByKey(slot, fbxKey, Vector3.zero, Vector3.zero, 0.09f, true, false) == null)
+                {
+                    ProceduralMeshFactory.MakePart("FallbackMesh", _cupMesh, _cupMat, slot.transform,
+                        Vector3.zero, Vector3.zero, Vector3.one);
+                }
+                _visualCups.Add(slot);
             }
 
             var bc = GetComponent<BoxCollider>();

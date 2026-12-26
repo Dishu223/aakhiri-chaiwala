@@ -35,17 +35,30 @@ namespace ChaiThela.Sprint1
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            var held = interactor.ActiveHeld;
-            if (held != null)
+            var held = interactor != null ? interactor.ActiveHeld : null;
+            if (held == null)
             {
-                var cloth = held.GetComponent<GamchhaCloth>();
-                if (cloth != null)
-                {
-                    if (Dispense(1))
-                        cloth.Rinse();
-                    return;
-                }
+                ProceduralAudioBank.Instance?.PlayBad();
+                EconomyDomain.Instance?.RaiseToast("Hold a Water Bucket, Water Jug, or Gamchha to use Purifier!", GamePalette.UiVermilion);
+                return;
             }
+
+            var cloth = held.GetComponent<GamchhaCloth>();
+            if (cloth != null)
+            {
+                if (Dispense(1))
+                    cloth.Rinse();
+                return;
+            }
+
+            bool isWaterContainer = held.Kind == ToolKind.WaterJug
+                || (held.DisplayName != null && held.DisplayName.IndexOf("bucket", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            if (isWaterContainer)
+            {
+                Refill(10);
+                return;
+            }
+
             Dispense(1);
         }
 

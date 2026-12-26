@@ -51,17 +51,56 @@ namespace ChaiThela.Gameplay
 
         public void RefreshFillVisual()
         {
-            if (FillMound == null || EconomyDomain.Instance == null) return;
+            if (EconomyDomain.Instance == null) return;
             int stock = EconomyDomain.Instance.GetStock(Ingredient);
-            if (stock <= 0)
+
+            if (FillMound != null)
             {
-                FillMound.gameObject.SetActive(false);
-                return;
+                if (stock <= 0)
+                    FillMound.gameObject.SetActive(false);
+                else
+                {
+                    FillMound.gameObject.SetActive(true);
+                    float t = Mathf.Clamp01((float)stock / Mathf.Max(1, MaxDisplayStock));
+                    FillMound.localPosition = new Vector3(FillMound.localPosition.x, Mathf.Lerp(0.032f, _baseMoundY, t), FillMound.localPosition.z);
+                    FillMound.localScale = new Vector3(_baseMoundScale.x, _baseMoundScale.y * Mathf.Lerp(0.35f, 1.0f, t), _baseMoundScale.z);
+                }
             }
-            FillMound.gameObject.SetActive(true);
-            float t = Mathf.Clamp01((float)stock / Mathf.Max(1, MaxDisplayStock));
-            FillMound.localPosition = new Vector3(FillMound.localPosition.x, Mathf.Lerp(0.032f, _baseMoundY, t), FillMound.localPosition.z);
-            FillMound.localScale = new Vector3(_baseMoundScale.x, _baseMoundScale.y * Mathf.Lerp(0.35f, 1.0f, t), _baseMoundScale.z);
+
+            // Also reflect live stock inside attached Blender FBX VisualModel!
+            var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+            if (vis != null)
+            {
+                if (NeedsMortar)
+                {
+                    // Whole Adrak / Elaichi saucers: show pieces proportional to stock (0 = visibly EMPTY!)
+                    float ratio = stock <= 0 ? 0f : Mathf.Clamp01((float)stock / Mathf.Max(1, MaxDisplayStock));
+                    var rs = vis.GetComponentsInChildren<Renderer>(true);
+                    if (rs.Length > 1)
+                    {
+                        int showCount = stock <= 0 ? 0 : Mathf.Max(1, Mathf.CeilToInt(rs.Length * ratio));
+                        for (int i = 0; i < rs.Length; i++)
+                            rs[i].enabled = i < showCount;
+                    }
+                    else
+                    {
+                        vis.gameObject.SetActive(stock > 0);
+                        vis.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.0f, ratio);
+                    }
+                }
+                else
+                {
+                    // Dabba tins: hide inner mound/contents/spoon parts if empty, tint/scale smoothly as stock drops
+                    var rs = vis.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < rs.Length; i++)
+                    {
+                        string n = rs[i].gameObject.name.ToLowerInvariant();
+                        bool isContents = n.Contains("fill") || n.Contains("mound") || n.Contains("powder") || n.Contains("leaf") || n.Contains("cube") || n.Contains("grain") || n.Contains("sugar") || n.Contains("gud") || n.Contains("pepper");
+                        if (isContents)
+                            rs[i].enabled = stock > 0;
+                    }
+                }
+            }
         }
 
         public string PromptTitle

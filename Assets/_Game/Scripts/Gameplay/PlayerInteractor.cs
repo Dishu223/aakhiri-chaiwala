@@ -361,7 +361,15 @@ namespace ChaiThela.Gameplay
             // === ONLY [E] FOR INTERACTION! ===
             if (kb.eKey.wasPressedThisFrame && CurrentTarget != null)
             {
-                CurrentTarget.OnPrimaryInteract(this);
+                if (ChaiThela.Sprint1.ChhotuHelperAI.IsAnyPourerBusyAtThela && IsThelaCookingTarget(CurrentTarget))
+                {
+                    ProceduralAudioBank.Instance?.PlayBad();
+                    EconomyDomain.Instance?.RaiseToast("Chhotu is brewing at the thela! Unassign Chhotu first to cook.", GamePalette.UiVermilion);
+                }
+                else
+                {
+                    CurrentTarget.OnPrimaryInteract(this);
+                }
             }
 
             // [R] tap = take whole cup stack OR PICK UP PATILA! · Hold [R] = open exact quantity picker!
@@ -680,6 +688,17 @@ namespace ChaiThela.Gameplay
             if (cust == AimedCustomer) return;
             AimedCustomer = cust;
             OnAimedCustomerChanged?.Invoke(cust);
+        }
+
+        private static bool IsThelaCookingTarget(IInteractable target)
+        {
+            return target is IngredientDabba
+                || target is ChaiPatila
+                || target is GasKnob
+                || target is CupStackDispenser
+                || target is MortarPestle
+                || target is ChaiThela.Sprint1.KetliThermos
+                || target is ChaiThela.Sprint1.ChanniStrainer;
         }
 
         private void SetPrompt(string title, string action)

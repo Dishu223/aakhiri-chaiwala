@@ -27,10 +27,17 @@ namespace ChaiThela.Sprint1
 
         [Header("Staff Settings")]
         [SerializeField] private string helperName = "Chhotu";
-        [SerializeField] private ChhotuRole currentRole = ChhotuRole.Pourer;
+        [SerializeField] private ChhotuRole currentRole = ChhotuRole.Cleaner;
         [SerializeField] [Range(MinWageINR, MaxWageINR)] private int dailyWageINR = 125;
         [SerializeField] private int fairWageINR = 150;
-        [SerializeField] private float taskIntervalSeconds = 12f;
+        [SerializeField] private float taskIntervalSeconds = 30f;
+
+        /// <summary>
+        /// True while ANY Chhotu helper is assigned the Pourer role and occupying the thela.
+        /// While true, the player cannot interact with thela cooking items (except storage & unassigning Chhotu).
+        /// </summary>
+        public static bool IsAnyPourerBusyAtThela { get; private set; }
+        public static ChhotuHelperAI ActivePourer { get; private set; }
 
         public string HelperName => helperName;
         public ChhotuRole CurrentRole => currentRole;
@@ -63,6 +70,27 @@ namespace ChaiThela.Sprint1
 
         private void Update()
         {
+            // Track active Pourer occupation so player can't interfere with thela cooking while Chhotu brews!
+            if (currentRole == ChhotuRole.Pourer)
+            {
+                IsAnyPourerBusyAtThela = true;
+                ActivePourer = this;
+                if (ThelaController.Instance != null)
+                {
+                    Vector3 target = ThelaController.Instance.transform.position - ThelaController.Instance.transform.forward * 1.15f;
+                    target.y = transform.position.y;
+                    transform.position = Vector3.MoveTowards(transform.position, target, 1.8f * Time.deltaTime);
+                    Vector3 look = ThelaController.Instance.transform.position - transform.position;
+                    look.y = 0f;
+                    if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 5f * Time.deltaTime);
+                }
+            }
+            else if (ActivePourer == this)
+            {
+                IsAnyPourerBusyAtThela = false;
+                ActivePourer = null;
+            }
+
             if (HasBulkOrder)
             {
                 _bulkTimer -= Time.deltaTime;
@@ -76,6 +104,15 @@ namespace ChaiThela.Sprint1
             {
                 _taskTimer = taskIntervalSeconds;
                 PerformRoleTick();
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (ActivePourer == this)
+            {
+                IsAnyPourerBusyAtThela = false;
+                ActivePourer = null;
             }
         }
 
@@ -166,7 +203,7 @@ namespace ChaiThela.Sprint1
             switch (currentRole)
             {
                 case ChhotuRole.Cleaner:
-                    var mess = FindObjectOfType<MessSpot>();
+                    var mess = FindAnyObjectByType<MessSpot>();
                     if (mess != null && Random.value >= MistakeChance)
                     {
                         Destroy(mess.gameObject);
@@ -176,6 +213,32 @@ namespace ChaiThela.Sprint1
                     break;
 
                 case ChhotuRole.Pourer:
+                    var spawner = AmbientNpcSpawner.Instance;
+                    if (spawner != null && spawner.ActiveCustomers.Count > 0)
+                    {
+                        CustomerAgent target = null;
+                        for (int i = 0; i < spawner.ActiveCustomers.Count; i++)
+                        {
+                            var c = spawner.ActiveCustomers[i];
+                            if (c != null && c.State == CustomerState.WaitingOrder && c.Order != null)
+                            {
+                                target = c;
+                                break;
+                            }
+                        }
+                        if (target != null)
+                        {
+                            bool mistake = Random.value < MistakeChance;
+                            int payout = mistake ? Mathf.RoundToInt(target.Order.BasePriceINR * 0.7f) : target.Order.BasePriceINR;
+                            int tip = (!mistake && dailyWageINR >= fairWageINR) ? 5 : 0;
+                            EconomyDomain.Instance?.RecordSale(payout, tip, $"{target.Order.CustomerName} (Chhotu)");
+                            ProceduralAudioBank.Instance?.PlayCashCascade();
+                            SpeechBubble.Show(transform, mistake ? "Thodi cheeni kam/zyada ho gayi!" : "Order ready bhaiya! Ekdum kadak!", 2.8f, 2.35f);
+                            target.ForceSatisfiedLeave();
+                        }
+                    }
+                    break;
+
                 case ChhotuRole.Chef:
                     if (Random.value < MistakeChance * 0.5f)
                         SpeechBubble.Show(transform, "Oops! Cheeni zyada ho gayi!", 2.2f, 1.95f);

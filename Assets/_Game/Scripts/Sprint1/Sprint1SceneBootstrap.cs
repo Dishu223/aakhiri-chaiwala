@@ -204,7 +204,7 @@ namespace ChaiThela.Sprint1
             dogRest.position = basePos + new Vector3(-2.15f, 0f, 1.35f);
             dog.ThelaRestSpot = dogRest;
             dog.RoamOrigin = dogRest;
-            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Char_IndieDog_Standing", Vector3.zero, new Vector3(90f, 0f, 0f), 0.56f, true, true);
+            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Char_IndieDog_Standing", Vector3.zero, Vector3.zero, 0.56f, true, true);
 
             // 7. Chhotu Helper (#58 + #71) beside the stall!
             var chhotuGo = new GameObject("Chhotu_Helper");
