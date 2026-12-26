@@ -406,18 +406,24 @@ namespace ChaiThela.Gameplay
             {
                 if (_isSeated)
                 {
-                    if (_claimedSeat != null)
+                    if (_claimedSeat != null && _claimedSeat.IsValidlyPlaced())
                     {
                         Vector3 seatTarget = _claimedSeat.transform.position;
-                        transform.position = Vector3.Lerp(transform.position, seatTarget, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                        transform.position = Vector3.Lerp(transform.position, seatTarget, 1f - Mathf.Exp(-18f * Time.deltaTime));
+                    }
+                    else
+                    {
+                        // Never allow anyone to stay seated in mid-air without a valid seat right beneath them!
+                        ReleaseSeat();
+                        State = CustomerState.Approaching;
                     }
                     if (hasRig)
                     {
-                        rig.IsSeated = true;
+                        rig.IsSeated = _isSeated;
                         _visualRoot.localPosition = Vector3.zero;
                         _visualRoot.localRotation = Quaternion.identity;
                     }
-                    else
+                    else if (_isSeated)
                     {
                         ApplyLegPose(true);
                     }
@@ -455,12 +461,16 @@ namespace ChaiThela.Gameplay
                     State = CustomerState.WaitingOrder;
                     if (_agent != null && _agent.enabled && _agent.isOnNavMesh) _agent.isStopped = true;
 
-                    if (_claimedSeat != null)
+                    if (_claimedSeat != null && _claimedSeat.IsValidlyPlaced())
                     {
-                        if (_agent != null && _agent.enabled) _agent.enabled = false;
-                        transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);
-                        _isSeated = true;
-                        if (Order != null) Order.IsSeated = true;
+                        Vector2 seatXZ = new Vector2(_claimedSeat.transform.position.x, _claimedSeat.transform.position.z);
+                        if (Vector2.Distance(myXZ, seatXZ) <= 0.95f)
+                        {
+                            if (_agent != null && _agent.enabled) _agent.enabled = false;
+                            transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);
+                            _isSeated = true;
+                            if (Order != null) Order.IsSeated = true;
+                        }
                     }
 
                     if (ThelaController.Instance != null)

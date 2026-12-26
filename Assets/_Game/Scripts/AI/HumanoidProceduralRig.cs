@@ -12,9 +12,13 @@ namespace ChaiThela.Gameplay
     }
 
     /// <summary>
-    /// Drives the real 21-bone Mixamo-compatible Humanoid armature exported from Blender
-    /// (Hips, Spine, Chest, Neck, Head, Left/RightUpperArm, LowerArm, UpperLeg, LowerLeg, Foot)
-    /// directly in LateUpdate so ZERO characters ever stay stuck in T/A-pose!
+    /// Clean, axis-independent procedural locomotion & pose driver for Blender Z-up Exported
+    /// Mixamo-compatible Humanoid armatures.
+    ///
+    /// Every limb direction is computed in CHARACTER-ROOT space (never hardcoded local Euler axes)
+    /// and converted via FromToRotation, and Hips vertical offsets are converted via
+    /// parent.InverseTransformVector(Vector3.up * y) so Z-up armatures NEVER shift Hips
+    /// forward/backward horizontally when walking or sitting!
     /// </summary>
     public class HumanoidProceduralRig : MonoBehaviour
     {
@@ -23,17 +27,25 @@ namespace ChaiThela.Gameplay
         public bool IsDrinking;
 
         private bool _bonesBound;
-        private Transform _hips, _spine, _chest, _head;
+        private Transform _hips, _chest, _head;
         private Transform _lUpperArm, _rUpperArm, _lLowerArm, _rLowerArm;
         private Transform _lUpperLeg, _rUpperLeg, _lLowerLeg, _rLowerLeg;
-        private Quaternion _hipsBase, _spineBase, _chestBase, _headBase;
+
+        private Quaternion _chestBase, _headBase;
         private Quaternion _lUABase, _rUABase, _lLABase, _rLABase;
         private Quaternion _lULBase, _rULBase, _lLLBase, _rLLBase;
         private Vector3 _hipsBasePos;
+
+        // Cached bone rest directions in parent-local space (immune to Z-up Blender export!)
+        private Vector3 _lUADirRest, _rUADirRest;
+        private Vector3 _lLADirRest, _rLADirRest;
+        private Vector3 _lULDirRest, _rULDirRest;
+        private Vector3 _lLLDirRest, _rLLDirRest;
+
         private NavMeshAgent _agent;
         private float _phase;
         private float _walkPhase;
-        private float _blendSpeed = 12f;
+        private const float BlendSpeed = 12f;
 
         private void Start()
         {
@@ -49,18 +61,17 @@ namespace ChaiThela.Gameplay
             for (int i = 0; i < all.Length; i++)
             {
                 string n = all[i].name;
-                if (n == "Hips") { _hips = all[i]; _hipsBase = _hips.localRotation; _hipsBasePos = _hips.localPosition; }
-                else if (n == "Spine") { _spine = all[i]; _spineBase = _spine.localRotation; }
+                if (n == "Hips") { _hips = all[i]; _hipsBasePos = _hips.localPosition; }
                 else if (n == "Chest") { _chest = all[i]; _chestBase = _chest.localRotation; }
                 else if (n == "Head") { _head = all[i]; _headBase = _head.localRotation; }
-                else if (n == "LeftUpperArm") { _lUpperArm = all[i]; _lUABase = _lUpperArm.localRotation; }
-                else if (n == "RightUpperArm") { _rUpperArm = all[i]; _rUABase = _rUpperArm.localRotation; }
-                else if (n == "LeftLowerArm") { _lLowerArm = all[i]; _lLABase = _lLowerArm.localRotation; }
-                else if (n == "RightLowerArm") { _rLowerArm = all[i]; _rLABase = _rLowerArm.localRotation; }
-                else if (n == "LeftUpperLeg") { _lUpperLeg = all[i]; _lULBase = _lUpperLeg.localRotation; }
-                else if (n == "RightUpperLeg") { _rUpperLeg = all[i]; _rULBase = _rUpperLeg.localRotation; }
-                else if (n == "LeftLowerLeg") { _lLowerLeg = all[i]; _lLLBase = _lLowerLeg.localRotation; }
-                else if (n == "RightLowerLeg") { _rLowerLeg = all[i]; _rLLBase = _rLowerLeg.localRotation; }
+                else if (n == "LeftUpperArm") { _lUpperArm = all[i]; _lUABase = _lUpperArm.localRotation; _lUADirRest = _lUABase * Vector3.up; }
+                else if (n == "RightUpperArm") { _rUpperArm = all[i]; _rUABase = _rUpperArm.localRotation; _rUADirRest = _rUABase * Vector3.up; }
+                else if (n == "LeftLowerArm") { _lLowerArm = all[i]; _lLABase = _lLowerArm.localRotation; _lLADirRest = _lLABase * Vector3.up; }
+                else if (n == "RightLowerArm") { _rLowerArm = all[i]; _rLABase = _rLowerArm.localRotation; _rLADirRest = _rLABase * Vector3.up; }
+                else if (n == "LeftUpperLeg") { _lUpperLeg = all[i]; _lULBase = _lUpperLeg.localRotation; _lULDirRest = _lULBase * Vector3.up; }
+                else if (n == "RightUpperLeg") { _rUpperLeg = all[i]; _rULBase = _rUpperLeg.localRotation; _rULDirRest = _rULBase * Vector3.up; }
+                else if (n == "LeftLowerLeg") { _lLowerLeg = all[i]; _lLLBase = _lLowerLeg.localRotation; _lLLDirRest = _lLLBase * Vector3.up; }
+                else if (n == "RightLowerLeg") { _rLowerLeg = all[i]; _rLLBase = _rLowerLeg.localRotation; _rLLDirRest = _rLLBase * Vector3.up; }
             }
             _bonesBound = _hips != null && _lUpperArm != null && _lUpperLeg != null;
         }
@@ -79,128 +90,148 @@ namespace ChaiThela.Gameplay
             float speed = (_agent != null && _agent.isActiveAndEnabled && _agent.isOnNavMesh)
                 ? _agent.velocity.magnitude : 0f;
 
-            // State selection with clean hysteresis to prevent rapid Idle <-> Walk flicker
             if (IsSeated)
-            {
                 CurrentState = RigPoseState.Sit;
-            }
             else if (IsDrinking)
-            {
                 CurrentState = RigPoseState.Drink;
-            }
             else if (CurrentState == RigPoseState.Walk)
-            {
-                if (speed < 0.12f) CurrentState = RigPoseState.Idle;
-            }
+                CurrentState = speed < 0.12f ? RigPoseState.Idle : RigPoseState.Walk;
             else
-            {
-                if (speed > 0.28f) CurrentState = RigPoseState.Walk;
-                else CurrentState = RigPoseState.Idle;
-            }
+                CurrentState = speed > 0.28f ? RigPoseState.Walk : RigPoseState.Idle;
 
             float dt = Time.deltaTime;
             float t = Time.time + _phase;
-            float breathe = Mathf.Sin(t * 2.1f);
-            float blend = 1f - Mathf.Exp(-_blendSpeed * dt);
+            float breathe = Mathf.Sin(t * 2.0f);
+            float blend = 1f - Mathf.Exp(-BlendSpeed * dt);
 
             if (CurrentState == RigPoseState.Walk)
-                _walkPhase += dt * Mathf.Clamp(speed * 4.0f, 3.8f, 7.5f);
+                _walkPhase += dt * Mathf.Clamp(speed * 3.8f, 3.6f, 6.8f);
 
-            // Reset to clean rest pose first before computing character-relative targets
-            Vector3 targetHipsOffset = Vector3.zero;
-            Vector3 chestOff = new Vector3(breathe * 0.9f, 0f, 0f);
-            Vector3 headOff = new Vector3(0f, Mathf.Sin(t * 0.5f) * 2.5f, 0f);
+            // Root-space axes
+            Vector3 up = transform.up;
+            Vector3 fwd = transform.forward;
+            Vector3 right = transform.right;
 
-            // Target world-space arm directions relative to character root (eliminates flipped Blender bone Euler axes!)
-            Vector3 downL = (transform.up * -0.99f - transform.right * 0.11f + transform.forward * 0.03f).normalized;
-            Vector3 downR = (transform.up * -0.99f + transform.right * 0.11f + transform.forward * 0.03f).normalized;
-            Vector3 lArmDir = downL;
-            Vector3 rArmDir = downR;
-            Vector3 lLegOff = Vector3.zero;
-            Vector3 rLegOff = Vector3.zero;
-            Vector3 lShinOff = Vector3.zero;
-            Vector3 rShinOff = Vector3.zero;
-            Vector3 lLAOff = new Vector3(-8f, 0f, 0f);
-            Vector3 rLAOff = new Vector3(-8f, 0f, 0f);
+            // Default relaxed standing pose (arms hang cleanly straight down at sides!)
+            float worldHipsY = 0f;
+            Vector3 lUADir = (-up * 0.99f - right * 0.11f + fwd * 0.02f).normalized;
+            Vector3 rUADir = (-up * 0.99f + right * 0.11f + fwd * 0.02f).normalized;
+            Vector3 lLADir = (-up * 0.98f - right * 0.09f + fwd * 0.14f).normalized;
+            Vector3 rLADir = (-up * 0.98f + right * 0.09f + fwd * 0.14f).normalized;
+            Vector3 lULDir = (-up).normalized;
+            Vector3 rULDir = (-up).normalized;
+            Vector3 lLLDir = (-up).normalized;
+            Vector3 rLLDir = (-up).normalized;
+            Vector3 chestOff = new Vector3(breathe * 0.7f, 0f, 0f);
+            Vector3 headOff = new Vector3(0f, Mathf.Sin(t * 0.45f) * 2.0f, 0f);
 
             switch (CurrentState)
             {
                 case RigPoseState.Idle:
-                    targetHipsOffset = new Vector3(0f, breathe * 0.005f, 0f);
+                    worldHipsY = breathe * 0.004f;
                     break;
 
                 case RigPoseState.Walk:
-                    float stride = Mathf.Sin(_walkPhase);
-                    float opp = -stride;
-                    targetHipsOffset = new Vector3(0f, Mathf.Abs(stride) * 0.015f, 0f);
-                    // Relaxed human stride (18° instead of stiff 26° scissors) + natural knee bend!
-                    lLegOff = new Vector3(stride * 18f, 0f, 0f);
-                    rLegOff = new Vector3(opp * 18f, 0f, 0f);
-                    lShinOff = new Vector3(Mathf.Max(0f, -stride) * 32f + Mathf.Max(0f, stride) * 6f, 0f, 0f);
-                    rShinOff = new Vector3(Mathf.Max(0f, -opp) * 32f + Mathf.Max(0f, opp) * 6f, 0f, 0f);
-                    // Gentle natural arm swing (0.20 instead of wide 0.34 pendulum)
-                    lArmDir = (transform.up * -0.97f - transform.right * 0.10f + transform.forward * (opp * 0.20f)).normalized;
-                    rArmDir = (transform.up * -0.97f + transform.right * 0.10f + transform.forward * (stride * 0.20f)).normalized;
-                    lLAOff = new Vector3(-12f, 0f, 0f);
-                    rLAOff = new Vector3(-12f, 0f, 0f);
-                    // Very subtle torso counter-yaw (1.2° instead of exaggerated twist)
-                    chestOff = new Vector3(1.5f, stride * 1.2f, 0f);
+                {
+                    float s = Mathf.Sin(_walkPhase);       // -1..+1
+                    float c = Mathf.Cos(_walkPhase);
+                    float opp = -s;
+
+                    // Subtle vertical step lift ONLY (world Y — NEVER horizontal wobble!)
+                    worldHipsY = Mathf.Abs(s) * 0.016f;
+
+                    // Smooth human upper-leg stride (±19° forward/back)
+                    float lThighFwd = s * 0.32f;
+                    float rThighFwd = opp * 0.32f;
+                    lULDir = (-up * 0.95f + fwd * lThighFwd).normalized;
+                    rULDir = (-up * 0.95f + fwd * rThighFwd).normalized;
+
+                    // Natural trailing knee bend (shin angles backward as leg lifts/swings!)
+                    float lKneeBack = Mathf.Max(0f, -s) * 0.48f + Mathf.Max(0f, c) * 0.14f;
+                    float rKneeBack = Mathf.Max(0f, -opp) * 0.48f + Mathf.Max(0f, -c) * 0.14f;
+                    lLLDir = (-up * 0.92f + fwd * (lThighFwd * 0.55f - lKneeBack)).normalized;
+                    rLLDir = (-up * 0.92f + fwd * (rThighFwd * 0.55f - rKneeBack)).normalized;
+
+                    // Gentle contralateral arm swing (no stiff pendulum!)
+                    lUADir = (-up * 0.97f - right * 0.10f + fwd * (opp * 0.20f)).normalized;
+                    rUADir = (-up * 0.97f + right * 0.10f + fwd * (s * 0.20f)).normalized;
+                    lLADir = (-up * 0.90f - right * 0.09f + fwd * (opp * 0.26f + 0.22f)).normalized;
+                    rLADir = (-up * 0.90f + right * 0.09f + fwd * (s * 0.26f + 0.22f)).normalized;
+
+                    chestOff = Vector3.zero;
                     headOff = Vector3.zero;
                     break;
+                }
 
                 case RigPoseState.Sit:
-                    targetHipsOffset = new Vector3(0f, -0.34f, 0f);
-                    lLegOff = new Vector3(-86f, 0f, -4f);
-                    rLegOff = new Vector3(-86f, 0f, 4f);
-                    lShinOff = new Vector3(86f, 0f, 0f);
-                    rShinOff = new Vector3(86f, 0f, 0f);
-                    lArmDir = (transform.up * -0.88f - transform.right * 0.10f + transform.forward * 0.42f).normalized;
-                    rArmDir = (transform.up * -0.88f + transform.right * 0.10f + transform.forward * 0.42f).normalized;
-                    lLAOff = new Vector3(-42f, 0f, 0f);
-                    rLAOff = new Vector3(-42f, 0f, 0f);
-                    chestOff = new Vector3(breathe * 1.1f, 0f, 0f);
-                    headOff = new Vector3(0f, Mathf.Sin(t * 0.8f) * 8f, 0f);
+                {
+                    // Drop hips STRAIGHT DOWN in WORLD Y so butt stays dead-center on the seat!
+                    worldHipsY = -0.32f;
+
+                    // Thighs straight forward (90°), shins straight down to floor!
+                    lULDir = (fwd * 0.98f - up * 0.16f - right * 0.05f).normalized;
+                    rULDir = (fwd * 0.98f - up * 0.16f + right * 0.05f).normalized;
+                    lLLDir = (-up * 0.99f + fwd * 0.06f).normalized;
+                    rLLDir = (-up * 0.99f + fwd * 0.06f).normalized;
+
+                    // Arms resting comfortably onto lap
+                    lUADir = (-up * 0.88f - right * 0.10f + fwd * 0.44f).normalized;
+                    rUADir = (-up * 0.88f + right * 0.10f + fwd * 0.44f).normalized;
+                    lLADir = (fwd * 0.88f - up * 0.44f).normalized;
+                    rLADir = (fwd * 0.88f - up * 0.44f).normalized;
+
+                    chestOff = new Vector3(breathe * 0.7f, 0f, 0f);
+                    headOff = new Vector3(0f, Mathf.Sin(t * 0.55f) * 3.0f, 0f);
+
                     if (IsDrinking)
                     {
-                        float sitSip = Mathf.Sin(t * 2.4f) * 0.5f + 0.5f;
-                        rArmDir = (transform.up * (-0.45f + sitSip * 0.25f) + transform.right * 0.12f + transform.forward * 0.82f).normalized;
-                        rLAOff = new Vector3(-68f - sitSip * 22f, 0f, 0f);
-                        headOff = new Vector3(sitSip * -10f, 0f, 0f);
+                        float sip = Mathf.Sin(t * 2.2f) * 0.5f + 0.5f;
+                        rUADir = (-up * (0.45f - sip * 0.25f) + right * 0.10f + fwd * 0.84f).normalized;
+                        rLADir = (up * (0.55f + sip * 0.30f) - right * 0.20f + fwd * 0.45f).normalized;
+                        headOff = new Vector3(sip * -8f, 0f, 0f);
                     }
                     break;
+                }
 
                 case RigPoseState.Drink:
-                    targetHipsOffset = new Vector3(0f, breathe * 0.006f, 0f);
-                    float sip = Mathf.Sin(t * 2.4f) * 0.5f + 0.5f;
-                    rArmDir = (transform.up * (-0.45f + sip * 0.25f) + transform.right * 0.12f + transform.forward * 0.82f).normalized;
-                    rLAOff = new Vector3(-68f - sip * 22f, 0f, 0f);
-                    headOff = new Vector3(sip * -10f, 0f, 0f);
+                {
+                    worldHipsY = breathe * 0.004f;
+                    float sip = Mathf.Sin(t * 2.2f) * 0.5f + 0.5f;
+                    rUADir = (-up * (0.45f - sip * 0.25f) + right * 0.10f + fwd * 0.84f).normalized;
+                    rLADir = (up * (0.55f + sip * 0.30f) - right * 0.20f + fwd * 0.45f).normalized;
+                    headOff = new Vector3(sip * -8f, 0f, 0f);
                     break;
+                }
             }
 
-            if (_hips != null)
-                _hips.localPosition = Vector3.Lerp(_hips.localPosition, _hipsBasePos + targetHipsOffset, blend);
+            // Convert world vertical offset cleanly into Hips parent local space!
+            if (_hips != null && _hips.parent != null)
+            {
+                Vector3 localOffset = _hips.parent.InverseTransformVector(Vector3.up * worldHipsY);
+                _hips.localPosition = Vector3.Lerp(_hips.localPosition, _hipsBasePos + localOffset, blend);
+            }
 
             BlendRot(_chest, _chestBase, chestOff, blend);
             BlendRot(_head, _headBase, headOff, blend);
-            BlendArmToWorldDir(_lUpperArm, _lUABase, lArmDir, blend);
-            BlendArmToWorldDir(_rUpperArm, _rUABase, rArmDir, blend);
-            BlendRot(_lLowerArm, _lLABase, lLAOff, blend);
-            BlendRot(_rLowerArm, _rLABase, rLAOff, blend);
-            BlendRot(_lUpperLeg, _lULBase, lLegOff, blend);
-            BlendRot(_rUpperLeg, _rULBase, rLegOff, blend);
-            BlendRot(_lLowerLeg, _lLLBase, lShinOff, blend);
-            BlendRot(_rLowerLeg, _rLLBase, rShinOff, blend);
+
+            // Aim every limb cleanly in world space using its true rest shaft direction!
+            AimBoneWorldDir(_lUpperArm, _lUABase, _lUADirRest, lUADir, blend);
+            AimBoneWorldDir(_rUpperArm, _rUABase, _rUADirRest, rUADir, blend);
+            AimBoneWorldDir(_lLowerArm, _lLABase, _lLADirRest, lLADir, blend);
+            AimBoneWorldDir(_rLowerArm, _rLABase, _rLADirRest, rLADir, blend);
+            AimBoneWorldDir(_lUpperLeg, _lULBase, _lULDirRest, lULDir, blend);
+            AimBoneWorldDir(_rUpperLeg, _rULBase, _rULDirRest, rULDir, blend);
+            AimBoneWorldDir(_lLowerLeg, _lLLBase, _lLLDirRest, lLLDir, blend);
+            AimBoneWorldDir(_rLowerLeg, _rLLBase, _rLLDirRest, rLLDir, blend);
         }
 
-        private static void BlendArmToWorldDir(Transform tr, Quaternion baseRot, Vector3 targetWorldDir, float blend)
+        private static void AimBoneWorldDir(Transform tr, Quaternion baseRot, Vector3 restDirInParent, Vector3 targetWorldDir, float blend)
         {
             if (tr == null || tr.parent == null) return;
-            // Compute arm bone's rest world-space +Y direction (bone shaft points from shoulder to elbow)
             Quaternion restWorld = tr.parent.rotation * baseRot;
-            Vector3 restDir = restWorld * Vector3.up;
-            Quaternion swingWorld = Quaternion.FromToRotation(restDir, targetWorldDir) * restWorld;
-            Quaternion targetLocal = Quaternion.Inverse(tr.parent.rotation) * swingWorld;
+            Vector3 restWorldDir = tr.parent.TransformDirection(restDirInParent).normalized;
+            Quaternion targetWorld = Quaternion.FromToRotation(restWorldDir, targetWorldDir) * restWorld;
+            Quaternion targetLocal = Quaternion.Inverse(tr.parent.rotation) * targetWorld;
             tr.localRotation = Quaternion.Slerp(tr.localRotation, targetLocal, blend);
         }
 
