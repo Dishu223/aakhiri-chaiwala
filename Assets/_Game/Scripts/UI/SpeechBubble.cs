@@ -13,6 +13,7 @@ namespace ChaiThela.UI
         private Canvas _canvas;
         private Text _text;
         private CanvasGroup _cg;
+        private Camera _cachedCam;
         private float _timer;
         private float _duration;
 
@@ -50,6 +51,10 @@ namespace ChaiThela.UI
             UIThemeFactory.AddBrassBorder(card, GamePalette.UiBrass, 2.0f, 14);
 
             _text = UIThemeFactory.CreateText("Msg", card, "", 19, GamePalette.UiEspresso, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _text.resizeTextForBestFit = true;
+            _text.resizeTextMinSize = 12;
+            _text.resizeTextMaxSize = 19;
+            _text.verticalOverflow = VerticalWrapMode.Truncate;
             _text.rectTransform.offsetMin = new Vector2(12f, 8f);
             _text.rectTransform.offsetMax = new Vector2(-12f, -8f);
         }
@@ -59,15 +64,21 @@ namespace ChaiThela.UI
             if (_text != null) _text.text = message;
             _duration = Mathf.Max(0.8f, duration);
             _timer = _duration;
-            if (_cg != null) _cg.alpha = 1f;
+            if (_cg != null) _cg.alpha = 0f;
             gameObject.SetActive(true);
         }
 
         private void LateUpdate()
         {
-            var cam = Camera.main;
-            if (cam != null)
-                transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position);
+            if (_cachedCam == null) _cachedCam = Camera.main;
+            if (_cachedCam != null)
+            {
+                Vector3 toCam = transform.position - _cachedCam.transform.position;
+                transform.rotation = Quaternion.LookRotation(toCam);
+                float dist = toCam.magnitude;
+                float scale = Mathf.Clamp(0.0042f * (dist / 4.2f), 0.0032f, 0.0060f);
+                transform.localScale = Vector3.one * scale;
+            }
 
             if (_timer > 0f)
             {

@@ -115,7 +115,44 @@ namespace ChaiThela.World
             // Roadside painted bollards & bus stop canopy
             BuildBusStop(root.transform, new Vector3(13.2f, 0.16f, 11.2f));
 
+            // Rich Blender & Sort Them Paws street dressing around the crossroads!
+            PlaceStreetProp(root.transform, "CrossroadsSignpost", "CrossroadsSign", new Vector3(-7.4f, 0.16f, 7.4f), 45f, 2.8f, true);
+            PlaceStreetProp(root.transform, "StreetBench_NE", "StreetBench", new Vector3(10.8f, 0.16f, 13.8f), 180f, 0.85f, true);
+            PlaceStreetProp(root.transform, "StreetBench_SW", "StreetBench", new Vector3(-11.8f, 0.16f, -15.5f), 0f, 0.85f, true);
+            PlaceStreetProp(root.transform, "PalmTree_SE", "PalmTree", new Vector3(17.5f, 0.16f, -13.5f), 25f, 6.2f, true);
+            PlaceStreetProp(root.transform, "PalmTree_NW", "PalmTree", new Vector3(-19.5f, 0.16f, 13.2f), -40f, 5.8f, true);
+            PlaceStreetProp(root.transform, "Bicycle_Parked_A", "CityBicycle", new Vector3(-14.2f, 0.16f, 14.5f), 72f, 1.05f, true);
+            PlaceStreetProp(root.transform, "CycleRickshaw_Parked", "CycleRickshaw", new Vector3(15.5f, 0.02f, -3.5f), -90f, 1.65f, true);
+            PlaceStreetProp(root.transform, "Scooter_Parked", "Scooter_Delivery", new Vector3(-17.2f, 0.16f, 15.2f), 160f, 1.25f, true);
+            PlaceStreetProp(root.transform, "ChalkboardMenu_Corner", "ChalkboardMenu", new Vector3(-7.6f, 0.16f, 12.2f), 155f, 1.15f, true);
+            PlaceStreetProp(root.transform, "Dustbin_Corner_SE", "Dustbin", new Vector3(9.0f, 0.16f, -9.2f), 0f, 0.78f, true);
+            PlaceStreetProp(root.transform, "Dustbin_Corner_NE", "Dustbin", new Vector3(9.2f, 0.16f, 9.8f), 0f, 0.78f, true);
+            PlaceStreetProp(root.transform, "RainPuddle_Road_A", "RainPuddle", new Vector3(2.8f, 0.015f, 3.6f), 20f, 2.2f, false);
+            PlaceStreetProp(root.transform, "RainPuddle_Road_B", "RainPuddle", new Vector3(-4.2f, 0.015f, -3.1f), -55f, 1.8f, false);
+
             return root;
+        }
+
+        private static void PlaceStreetProp(Transform parent, string name, string catalogKey, Vector3 pos, float yaw, float targetSize, bool addCollider)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            var visual = BlenderAssetIntegrator.TryAttachByKey(go, catalogKey, Vector3.zero, Vector3.zero, targetSize, fitByHeight: true, disablePrimitiveRenderers: true);
+            if (visual == null)
+            {
+                Object.DestroyImmediate(go);
+                return;
+            }
+            if (addCollider)
+            {
+                var col = go.AddComponent<BoxCollider>();
+                float sx = targetSize * 0.65f;
+                float sy = Mathf.Max(0.4f, targetSize);
+                col.size = new Vector3(sx, sy, sx);
+                col.center = new Vector3(0f, sy * 0.5f, 0f);
+            }
         }
 
         private static void BuildRowBuildings(Transform parent, Vector3 pos, float yaw, Color[] palette, string[] labels, int idx)
@@ -171,6 +208,10 @@ namespace ChaiThela.World
             // Iconic rooftop black Sintex-style water tank!
             ProceduralMeshFactory.MakePrimitive("WaterTank", PrimitiveType.Cylinder, tankMat, b.transform,
                 new Vector3(w * 0.25f, totalH + 1.25f, d * 0.15f), Vector3.zero, new Vector3(1.45f, 0.85f, 1.45f));
+
+            // Upgrade visual with real Blender CornerShop FBX while keeping main BoxCollider intact
+            string bKey = (idx % 2 == 0) ? "Building_CornerA" : "Building_CornerB";
+            BlenderAssetIntegrator.TryAttachByKey(b, bKey, Vector3.zero, new Vector3(0f, 180f, 0f), totalH, fitByHeight: true, disablePrimitiveRenderers: true);
         }
 
         private static void BuildStreetLamp(Transform parent, Vector3 pos, Material metal, Material bulb, bool addPointLight)
@@ -181,6 +222,7 @@ namespace ChaiThela.World
             ProceduralMeshFactory.MakePrimitive("Pole", PrimitiveType.Cylinder, metal, g.transform, new Vector3(0, 2.7f, 0), Vector3.zero, new Vector3(0.14f, 2.7f, 0.14f), true);
             ProceduralMeshFactory.MakePrimitive("Arm", PrimitiveType.Cube, metal, g.transform, new Vector3(0, 5.25f, -0.55f), new Vector3(12, 0, 0), new Vector3(0.10f, 0.10f, 1.25f));
             ProceduralMeshFactory.MakePrimitive("LampHead", PrimitiveType.Sphere, bulb, g.transform, new Vector3(0, 5.05f, -1.05f), Vector3.zero, new Vector3(0.32f, 0.22f, 0.32f));
+            BlenderAssetIntegrator.TryAttachByKey(g, "StreetLamp", Vector3.zero, Vector3.zero, 5.4f, fitByHeight: true, disablePrimitiveRenderers: true);
             if (addPointLight)
             {
                 var lgo = new GameObject("LampLight");
@@ -211,6 +253,7 @@ namespace ChaiThela.World
             ProceduralMeshFactory.MakePrimitive("Canopy1", PrimitiveType.Sphere, leafA, t.transform, new Vector3(0, 4.35f, 0), Vector3.zero, new Vector3(3.4f, 2.2f, 3.3f));
             ProceduralMeshFactory.MakePrimitive("Canopy2", PrimitiveType.Sphere, leafB, t.transform, new Vector3(1.1f, 4.75f, 0.6f), Vector3.zero, new Vector3(2.2f, 1.7f, 2.1f));
             ProceduralMeshFactory.MakePrimitive("Canopy3", PrimitiveType.Sphere, leafA, t.transform, new Vector3(-1.0f, 4.2f, -0.7f), Vector3.zero, new Vector3(2.1f, 1.55f, 2.2f));
+            BlenderAssetIntegrator.TryAttachByKey(t, "NeemTree", Vector3.zero, Vector3.zero, 5.8f, fitByHeight: true, disablePrimitiveRenderers: true);
         }
 
         private static void BuildAutoRickshaw(Transform parent, Vector3 pos, float yaw)
@@ -236,6 +279,7 @@ namespace ChaiThela.World
             ProceduralMeshFactory.MakePrimitive("WheelF", PrimitiveType.Cylinder, dark, auto.transform, new Vector3(0, 0.24f, 1.05f), new Vector3(0, 0, 90), new Vector3(0.46f, 0.1f, 0.46f));
             ProceduralMeshFactory.MakePrimitive("WheelBL", PrimitiveType.Cylinder, dark, auto.transform, new Vector3(-0.62f, 0.24f, -0.78f), new Vector3(0, 0, 90), new Vector3(0.46f, 0.1f, 0.46f));
             ProceduralMeshFactory.MakePrimitive("WheelBR", PrimitiveType.Cylinder, dark, auto.transform, new Vector3(0.62f, 0.24f, -0.78f), new Vector3(0, 0, 90), new Vector3(0.46f, 0.1f, 0.46f));
+            BlenderAssetIntegrator.TryAttachByKey(auto, yaw > 0f ? "AutoRickshaw_Alt" : "AutoRickshaw", Vector3.zero, Vector3.zero, 1.85f, fitByHeight: true, disablePrimitiveRenderers: true);
         }
 
         private static void BuildBusStop(Transform parent, Vector3 pos)
@@ -252,6 +296,7 @@ namespace ChaiThela.World
             ProceduralMeshFactory.MakePrimitive("Bench", PrimitiveType.Cube, bench, g.transform, new Vector3(0, 0.48f, 0.25f), Vector3.zero, new Vector3(2.8f, 0.1f, 0.55f), true);
             ProceduralMeshFactory.MakePrimitive("PostL", PrimitiveType.Cylinder, metal, g.transform, new Vector3(-1.65f, 1.25f, -0.6f), Vector3.zero, new Vector3(0.12f, 1.25f, 0.12f));
             ProceduralMeshFactory.MakePrimitive("PostR", PrimitiveType.Cylinder, metal, g.transform, new Vector3(1.65f, 1.25f, -0.6f), Vector3.zero, new Vector3(0.12f, 1.25f, 0.12f));
+            BlenderAssetIntegrator.TryAttachByKey(g, "BusStop", Vector3.zero, Vector3.zero, 2.75f, fitByHeight: true, disablePrimitiveRenderers: true);
         }
     }
 }

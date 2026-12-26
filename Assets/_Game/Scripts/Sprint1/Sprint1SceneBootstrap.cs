@@ -36,6 +36,12 @@ namespace ChaiThela.Sprint1
                 kg.AddComponent<KachraGaadiController>();
             }
 
+            // Stylized stall & weather VFX director (boil, steam, smoke, fog, rain)
+            if (ChaiThela.Effects.StallVFXDirector.Instance == null)
+            {
+                new GameObject("StallVFXDirector").AddComponent<ChaiThela.Effects.StallVFXDirector>();
+            }
+
             // Counter props (right around starter thela!)
             var parent = thela != null ? thela.transform : null;
 
@@ -56,6 +62,7 @@ namespace ChaiThela.Sprint1
             jarGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.10f, 0f);
             var jar = jarGo.AddComponent<CashNoteJar>();
             jar.NoteStackRoot = noteRoot;
+            BlenderAssetIntegrator.TryAttachByKey(jarGo, "CashNoteJar", Vector3.zero, Vector3.zero, 0.22f, true, false);
 
             // 2. Mutable UPI QR Soundbox (#70)
             var qrGo = new GameObject("Prop_UPI_QRSoundbox");
@@ -74,6 +81,7 @@ namespace ChaiThela.Sprint1
             qrGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.09f, 0f);
             var qr = qrGo.AddComponent<UpiSoundbox>();
             qr.StatusLightRenderer = ledObj.GetComponent<Renderer>();
+            BlenderAssetIntegrator.TryAttachByKey(qrGo, "UPI_Soundbox", Vector3.zero, new Vector3(0f, 180f, 0f), 0.17f, true, false);
 
             // 3. Brass Stall Bell (#89)
             var bellGo = new GameObject("Prop_BrassBell");
@@ -97,6 +105,7 @@ namespace ChaiThela.Sprint1
             ketli.GetComponent<BoxCollider>().center = new Vector3(0f, 0.15f, 0f);
             ketli.AddComponent<Rigidbody>().isKinematic = true;
             ketli.AddComponent<KetliThermos>();
+            BlenderAssetIntegrator.TryAttachByKey(ketli, "Ketli", Vector3.zero, Vector3.zero, 0.30f, true, true);
 
             var channi = new GameObject("Tool_ChanniStrainer");
             if (parent != null) channi.transform.SetParent(parent, false);
@@ -108,6 +117,7 @@ namespace ChaiThela.Sprint1
             channi.AddComponent<BoxCollider>().size = new Vector3(0.22f, 0.05f, 0.12f);
             channi.AddComponent<Rigidbody>().isKinematic = true;
             channi.AddComponent<ChanniStrainer>();
+            BlenderAssetIntegrator.TryAttachByKey(channi, "Channi", Vector3.zero, Vector3.zero, 0.22f, false, true);
 
             var gamchha = new GameObject("Prop_GamchhaCloth");
             if (parent != null) gamchha.transform.SetParent(parent, false);
@@ -118,6 +128,7 @@ namespace ChaiThela.Sprint1
             gamchha.AddComponent<BoxCollider>().size = new Vector3(0.24f, 0.04f, 0.18f);
             gamchha.AddComponent<Rigidbody>().isKinematic = true;
             gamchha.AddComponent<GamchhaCloth>();
+            BlenderAssetIntegrator.TryAttachByKey(gamchha, "Gamchha", Vector3.zero, Vector3.zero, 0.24f, false, true);
 
             var lighter = new GameObject("Tool_Lighter_Matchbox");
             if (parent != null) lighter.transform.SetParent(parent, false);
@@ -129,6 +140,7 @@ namespace ChaiThela.Sprint1
             lighter.AddComponent<Rigidbody>().isKinematic = true;
             var li = lighter.AddComponent<LighterItem>();
             li.Style = LighterStyle.Matchbox;
+            BlenderAssetIntegrator.TryAttachByKey(lighter, "Lighter_Matchbox", Vector3.zero, Vector3.zero, 0.07f, false, true);
 
             // 5. Water Purifier (#11) & Nimbu Mixer (#24) & Dishwasher (#48) beside stall!
             var purGo = new GameObject("Prop_WaterPurifier");
@@ -142,6 +154,7 @@ namespace ChaiThela.Sprint1
             purGo.AddComponent<BoxCollider>().size = new Vector3(0.38f, 0.78f, 0.38f);
             purGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.39f, 0f);
             purGo.AddComponent<WaterPurifier>();
+            BlenderAssetIntegrator.TryAttachByKey(purGo, "WaterPurifier", Vector3.zero, Vector3.zero, 0.78f, true, true);
 
             var mixGo = new GameObject("Prop_NimbuMixer");
             if (parent != null) mixGo.transform.SetParent(parent, false);
@@ -153,6 +166,7 @@ namespace ChaiThela.Sprint1
             mixGo.AddComponent<BoxCollider>().size = new Vector3(0.18f, 0.36f, 0.18f);
             mixGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.18f, 0f);
             mixGo.AddComponent<NimbuMixer>();
+            BlenderAssetIntegrator.TryAttachByKey(mixGo, "NimbuPaaniMixer", Vector3.zero, Vector3.zero, 0.36f, true, true);
 
             var dwGo = new GameObject("Equip_Dishwasher_Small");
             dwGo.transform.position = basePos + new Vector3(2.38f, 0f, 0.35f);
@@ -162,6 +176,7 @@ namespace ChaiThela.Sprint1
                 new Vector3(0f, 0.66f, -0.256f), Vector3.zero, new Vector3(0.44f, 0.11f, 0.02f));
             var dw = dwGo.AddComponent<DishwasherUnit>();
             dw.SetSize(DishwasherSize.Small);
+            BlenderAssetIntegrator.TryAttachByKey(dwGo, "Dishwasher_Small", Vector3.zero, Vector3.zero, 0.78f, true, true);
 
             // 6. Stray Indie Dog Companion (#18) near stall!
             var dogGo = new GameObject("StrayDog_Buddy");
@@ -186,6 +201,7 @@ namespace ChaiThela.Sprint1
             dogRest.position = basePos + new Vector3(-2.15f, 0f, 1.35f);
             dog.ThelaRestSpot = dogRest;
             dog.RoamOrigin = dogRest;
+            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Dog_Base", Vector3.zero, Vector3.zero, 0.56f, true, true);
 
             // 7. Chhotu Helper (#58 + #71) beside the stall!
             var chhotuGo = new GameObject("Chhotu_Helper");
@@ -196,6 +212,7 @@ namespace ChaiThela.Sprint1
             var cc = chhotuGo.AddComponent<CapsuleCollider>();
             cc.center = new Vector3(0f, 0.72f, 0f); cc.height = 1.44f; cc.radius = 0.28f;
             chhotuGo.AddComponent<ChhotuHelperAI>();
+            BlenderAssetIntegrator.TryAttachByKey(chhotuGo, "Char_Chhotu", Vector3.zero, Vector3.zero, 1.44f, true, true);
         }
 
         private void Update()

@@ -30,6 +30,7 @@ namespace ChaiThela.UI
         private Text _replaceText;
         private Image _iconImg;
         private bool _visible;
+        private bool _suppressed;
         private bool _subscribed;
 
         private void Awake()
@@ -56,8 +57,23 @@ namespace ChaiThela.UI
 
         private void OnDestroy()
         {
+            if (Instance == this)
+                Instance = null;
             if (PlayerInteractor.Instance != null)
                 PlayerInteractor.Instance.OnPromptChanged -= HandlePrompt;
+        }
+
+        public void SetSuppressed(bool suppressed)
+        {
+            _suppressed = suppressed;
+            if (_canvas != null)
+                _canvas.enabled = !suppressed;
+            if (suppressed && _card != null)
+            {
+                _visible = false;
+                if (_cg != null) _cg.alpha = 0f;
+                _card.gameObject.SetActive(false);
+            }
         }
 
         private void BuildCard()
@@ -117,6 +133,10 @@ namespace ChaiThela.UI
             _titleText = UIThemeFactory.CreateFixedText("Title", _card, "Item Name", 16, GamePalette.UiParchment,
                 new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(74f, 2f), new Vector2(-84f, 24f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            _titleText.resizeTextForBestFit = true;
+            _titleText.resizeTextMinSize = 11;
+            _titleText.resizeTextMaxSize = 16;
+            _titleText.verticalOverflow = VerticalWrapMode.Truncate;
 
             var chipA = UIThemeFactory.CreatePanel("ChipA", _card, GamePalette.UiSage,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
@@ -144,6 +164,7 @@ namespace ChaiThela.UI
 
         private void HandlePrompt(string title, string action)
         {
+            if (_suppressed) return;
             _visible = !string.IsNullOrEmpty(title);
             if (!_visible) return;
 
@@ -160,20 +181,22 @@ namespace ChaiThela.UI
             string tagA = "READY";
             Color tagACol = GamePalette.UiSage;
             string tagB = "CHAI DUSK";
+            Sprite iconSprite = UIThemeFactory.GetSparkleIconSprite();
 
             if (tLow.Contains("patila") || tLow.Contains("chai") || tLow.Contains("ketli") || tLow.Contains("burner"))
-            { cat = "BREWING · HOT"; accent = GamePalette.Saffron; tagA = tLow.Contains("on") || tLow.Contains("ready") ? "HOT" : "STATION"; tagACol = GamePalette.UiVermilion; tagB = "COOKWARE"; }
+            { cat = "BREWING · HOT"; accent = GamePalette.Saffron; tagA = tLow.Contains("on") || tLow.Contains("ready") ? "HOT" : "STATION"; tagACol = GamePalette.UiVermilion; tagB = "COOKWARE"; iconSprite = UIThemeFactory.GetSteamIconSprite(); }
             else if (tLow.Contains("cup") || tLow.Contains("kulhad") || tLow.Contains("cutting") || tLow.Contains("tray"))
-            { cat = "SERVING VESSEL"; accent = GamePalette.TerracottaCup; tagA = tLow.Contains("empty") ? "EMPTY" : "FILLED"; tagACol = tLow.Contains("empty") ? GamePalette.UiEspressoSoft : GamePalette.UiSage; tagB = "STACKABLE"; }
+            { cat = "SERVING VESSEL"; accent = GamePalette.TerracottaCup; tagA = tLow.Contains("empty") ? "EMPTY" : "FILLED"; tagACol = tLow.Contains("empty") ? GamePalette.UiEspressoSoft : GamePalette.UiSage; tagB = "STACKABLE"; iconSprite = UIThemeFactory.GetCupIconSprite(); }
             else if (tLow.Contains("box") || tLow.Contains("crate") || tLow.Contains("case"))
-            { cat = "SHOP / DISPLAY"; accent = GamePalette.RoyalTeal; tagA = tLow.Contains("open") ? "OPEN" : "CASE"; tagACol = GamePalette.RoyalTeal; tagB = "UPGRADE"; }
+            { cat = "SHOP / DISPLAY"; accent = GamePalette.RoyalTeal; tagA = tLow.Contains("open") ? "OPEN" : "CASE"; tagACol = GamePalette.RoyalTeal; tagB = "UPGRADE"; iconSprite = UIThemeFactory.GetCoinIconSprite(); }
             else if (tLow.Contains("patti") || tLow.Contains("sugar") || tLow.Contains("gud") || tLow.Contains("adrak") || tLow.Contains("elaichi") || tLow.Contains("mirch") || tLow.Contains("milk"))
-            { cat = "INGREDIENT"; accent = GamePalette.Marigold; tagA = tLow.Contains("empty") ? "EMPTY" : "IN STOCK"; tagACol = tLow.Contains("empty") ? GamePalette.UiVermilion : GamePalette.UiSage; tagB = "RECIPE"; }
+            { cat = "INGREDIENT"; accent = GamePalette.Marigold; tagA = tLow.Contains("empty") ? "EMPTY" : "IN STOCK"; tagACol = tLow.Contains("empty") ? GamePalette.UiVermilion : GamePalette.UiSage; tagB = "RECIPE"; iconSprite = UIThemeFactory.GetSparkleIconSprite(); }
             else if (tLow.Contains("dog") || tLow.Contains("stray"))
-            { cat = "STREET FRIEND"; accent = GamePalette.MintFresh; tagA = "GOOD BOY"; tagACol = GamePalette.UiSage; tagB = "FEEDABLE"; }
+            { cat = "STREET FRIEND"; accent = GamePalette.MintFresh; tagA = "GOOD BOY"; tagACol = GamePalette.UiSage; tagB = "FEEDABLE"; iconSprite = UIThemeFactory.GetSparkleIconSprite(); }
             else if (tLow.Contains("dishwasher") || tLow.Contains("purifier") || tLow.Contains("mixer") || tLow.Contains("chhotu"))
-            { cat = "APPLIANCE / STAFF"; accent = GamePalette.MintFresh; tagA = "UPGRADE"; tagACol = GamePalette.RoyalTeal; tagB = "AUTOMATION"; }
+            { cat = "APPLIANCE / STAFF"; accent = GamePalette.MintFresh; tagA = "UPGRADE"; tagACol = GamePalette.RoyalTeal; tagB = "AUTOMATION"; iconSprite = UIThemeFactory.GetBroomIconSprite(); }
 
+            if (_iconImg != null && iconSprite != null) _iconImg.sprite = iconSprite;
             if (_categoryText != null) _categoryText.text = cat;
             if (_accentBar != null) _accentBar.color = accent;
             if (_chipAText != null) _chipAText.text = tagA;
@@ -183,9 +206,10 @@ namespace ChaiThela.UI
             if (_replaceText != null && PlayerInteractor.Instance != null)
             {
                 var h = PlayerInteractor.Instance.ActiveHeld;
+                string mutedHex = ColorUtility.ToHtmlStringRGB(GamePalette.UiParchmentDark);
                 _replaceText.text = h != null
                     ? $"ACTIVE HAND:  <color=#FFB830>{h.PromptTitle.ToUpperInvariant()}</color>"
-                    : "ACTIVE HAND:  <color=#9E8B7A>EMPTY</color>";
+                    : $"ACTIVE HAND:  <color=#{mutedHex}>EMPTY</color>";
             }
         }
 

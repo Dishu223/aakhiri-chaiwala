@@ -322,8 +322,8 @@ namespace ChaiThela.Gameplay
             {
                 if (_isSeated)
                 {
-                    _visualRoot.localPosition = new Vector3(0f, -0.20f + Mathf.Sin(Time.time * 2.0f) * 0.008f, -0.04f);
-                    _visualRoot.localEulerAngles = new Vector3(-4f, 0f, 0f);
+                    if (_claimedSeat != null)
+                        transform.position = new Vector3(_claimedSeat.transform.position.x, _claimedSeat.transform.position.y, _claimedSeat.transform.position.z);
                     ApplyLegPose(true);
                 }
                 else if (moving)
@@ -351,7 +351,7 @@ namespace ChaiThela.Gameplay
 
                     if (_claimedSeat != null)
                     {
-                        transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);
+                        transform.position = new Vector3(_claimedSeat.transform.position.x, _claimedSeat.transform.position.y, _claimedSeat.transform.position.z);
                         _isSeated = true;
                         if (Order != null) Order.IsSeated = true;
                     }

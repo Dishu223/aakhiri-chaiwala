@@ -48,6 +48,7 @@ namespace ChaiThela.UI
         private RectTransform _settingsCardRt;
         private CanvasGroup _settingsGroup;
         private Text _startButtonLabel;
+        private Text _sceneBadgeLabel;
         private Image _emblemGlowImg;
         private RectTransform _emblemIconRt;
 
@@ -188,9 +189,10 @@ namespace ChaiThela.UI
             if (IsOpen)
             {
                 var kb = Keyboard.current;
-                if (kb != null && kb.escapeKey.wasPressedThisFrame && _settingsOpen)
+                if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 {
-                    CloseSettings();
+                    if (_settingsOpen) CloseSettings();
+                    else if (_hasStartedOnce) StartGame();
                 }
 
                 // Gentle warm brass aura breathing on the chai kulhad crest
@@ -264,6 +266,13 @@ namespace ChaiThela.UI
             if (_menuButtonsGroup != null) _menuButtonsGroup.SetActive(true);
             if (_startButtonLabel != null)
                 _startButtonLabel.text = _hasStartedOnce ? "RESUME GAME" : "START GAME";
+            if (_sceneBadgeLabel != null)
+            {
+                string phase = ChaiThela.World.TimeCycleController.Instance != null
+                    ? ChaiThela.World.TimeCycleController.Instance.GetPhaseLabel().ToUpperInvariant()
+                    : "DUSK";
+                _sceneBadgeLabel.text = $"DADAR CROSSROADS  ·  {phase}";
+            }
 
             SetCanvasVisible(true);
             if (_menuRootGroup != null)
@@ -579,6 +588,9 @@ namespace ChaiThela.UI
 
         private void HideGameplayHud(bool hide)
         {
+            if (ApexItemPromptUI.Instance != null)
+                ApexItemPromptUI.Instance.SetSuppressed(hide);
+
             if (hide)
             {
                 if (PrototypeUIController.Instance != null)
@@ -909,7 +921,7 @@ namespace ChaiThela.UI
             dimg.color = GamePalette.Marigold;
             dimg.raycastTarget = false;
 
-            UIThemeFactory.CreateFixedText(
+            _sceneBadgeLabel = UIThemeFactory.CreateFixedText(
                 "BadgeLabel", badge,
                 "DADAR CROSSROADS  ·  DUSK",
                 11, GamePalette.UiParchment,
@@ -1314,7 +1326,7 @@ namespace ChaiThela.UI
             var swBorder = UIThemeFactory.AddBrassBorder(swRt, new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.45f), 1.3f, 16);
 
             var stateLbl = UIThemeFactory.CreateFixedText(
-                "State", swRt, "OFF", 10, GamePalette.UiParchment,
+                "State", swRt, "OFF", 11, GamePalette.UiParchment,
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 new Vector2(10f, 0f), new Vector2(-24f, 0f),
                 TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -1361,7 +1373,10 @@ namespace ChaiThela.UI
             if (t == null) return;
             float a = t.Anim;
             if (t.Track != null)
-                t.Track.color = Color.Lerp(GamePalette.UiEspressoSoft, GamePalette.UiSage, a);
+            {
+                Color sageDark = Color.Lerp(GamePalette.UiSage, GamePalette.UiEspresso, 0.22f);
+                t.Track.color = Color.Lerp(GamePalette.UiEspressoSoft, sageDark, a);
+            }
             if (t.Border != null)
                 t.Border.color = Color.Lerp(new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.45f), GamePalette.UiParchment, a * 0.6f);
             if (t.Knob != null)

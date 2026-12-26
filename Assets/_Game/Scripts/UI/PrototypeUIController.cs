@@ -122,6 +122,11 @@ namespace ChaiThela.UI
 
         private void Awake()
         {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
             Instance = this;
         }
 
@@ -195,6 +200,9 @@ namespace ChaiThela.UI
 
         private void OnDestroy()
         {
+            if (Instance == this)
+                Instance = null;
+
             if (EconomyDomain.Instance != null)
             {
                 EconomyDomain.Instance.OnEconomyChanged -= RefreshHud;
@@ -371,36 +379,66 @@ namespace ChaiThela.UI
                 ToastPanel.gameObject.SetActive(false);
         }
 
+        public void CloseAllModals()
+        {
+            _phoneOpen = false;
+            _cosmeticsOpen = false;
+            _storageOpen = false;
+            _reserveOpen = false;
+            _testOpen = false;
+            _phoneAnim = 0f;
+            _cosmeticsAnim = 0f;
+
+            if (PhonePanel != null) PhonePanel.SetActive(false);
+            if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
+            if (_previewCard != null) _previewCard.SetActive(false);
+            if (Thela3DPreviewStudio.Instance != null) Thela3DPreviewStudio.Instance.SetActive(false);
+            if (StoragePanel != null) StoragePanel.SetActive(false);
+            if (_reservePanel != null) _reservePanel.SetActive(false);
+            if (_testPanel != null) _testPanel.SetActive(false);
+            if (_stackPickerPanel != null) _stackPickerPanel.SetActive(false);
+            if (_confirmPanel != null) _confirmPanel.SetActive(false);
+        }
+
         public void TogglePhone()
         {
-            _phoneOpen = !_phoneOpen;
-            if (_phoneOpen)
+            bool willOpen = !_phoneOpen;
+            if (willOpen)
             {
-                _cosmeticsOpen = false;
-                if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
-                _cosmeticsAnim = 0f;
+                CloseAllModals();
+                _phoneOpen = true;
                 if (PhonePanel != null) PhonePanel.SetActive(true);
                 ShowPhoneTab(_activePhoneTab);
                 RefreshKiranaStock();
+            }
+            else
+            {
+                _phoneOpen = false;
             }
             RefreshCursor();
         }
 
         public void ToggleCosmetics()
         {
-            _cosmeticsOpen = !_cosmeticsOpen;
-            if (_cosmeticsOpen)
+            bool willOpen = !_cosmeticsOpen;
+            if (willOpen)
             {
-                _phoneOpen = false;
-                if (PhonePanel != null) PhonePanel.SetActive(false);
-                _phoneAnim = 0f;
+                CloseAllModals();
+                _cosmeticsOpen = true;
                 if (CosmeticsPanel != null) CosmeticsPanel.SetActive(true);
                 Ensure3DPreviewAttached();
                 RefreshCosmeticsUI();
+                if (_previewCard != null) _previewCard.SetActive(true);
+                if (Thela3DPreviewStudio.Instance != null)
+                    Thela3DPreviewStudio.Instance.SetActive(true);
             }
-            if (_previewCard != null) _previewCard.SetActive(_cosmeticsOpen);
-            if (Thela3DPreviewStudio.Instance != null)
-                Thela3DPreviewStudio.Instance.SetActive(_cosmeticsOpen);
+            else
+            {
+                _cosmeticsOpen = false;
+                if (_previewCard != null) _previewCard.SetActive(false);
+                if (Thela3DPreviewStudio.Instance != null)
+                    Thela3DPreviewStudio.Instance.SetActive(false);
+            }
             RefreshCursor();
         }
 
@@ -454,6 +492,9 @@ namespace ChaiThela.UI
 
         private void RefreshCursor()
         {
+            if (MainMenuUI.Instance != null && MainMenuUI.Instance.IsOpen)
+                return;
+
             bool free = _phoneOpen || _cosmeticsOpen || _storageOpen || _reserveOpen || _testOpen
                 || (_stackPickerPanel != null && _stackPickerPanel.activeSelf)
                 || (_confirmPanel != null && _confirmPanel.activeSelf);
@@ -501,13 +542,10 @@ namespace ChaiThela.UI
         public void OpenWorldCupStackPicker(CupItem stack)
         {
             if (stack == null || stack.IsFilled || PlayerInteractor.Instance == null) return;
+            CloseAllModals();
             _pickerWorldStack = stack;
             _pickerDisp = null;
             int maxTake = Mathf.Min(stack.StackCount, 6);
-            if (_stackPickerPanel == null)
-            {
-                OpenStackPicker(null); // creates panel safely if null? fallback below
-            }
             var canvas = GetComponentInParent<Canvas>();
             if (canvas == null) return;
             if (_stackPickerPanel == null)
@@ -523,7 +561,11 @@ namespace ChaiThela.UI
                 _stackPickerPanel = p.gameObject;
             }
             for (int i = _stackPickerPanel.transform.childCount - 1; i >= 0; i--)
-                if (_stackPickerPanel.transform.GetChild(i).name.StartsWith("AmtBtn_")) Destroy(_stackPickerPanel.transform.GetChild(i).gameObject);
+            {
+                var ch = _stackPickerPanel.transform.GetChild(i);
+                if (ch.name.StartsWith("AmtBtn_") && ch.name != "AmtBtn_Close")
+                    Destroy(ch.gameObject);
+            }
 
             float step = 54f;
             float startX = -((maxTake - 1) * step) * 0.5f;
@@ -543,9 +585,13 @@ namespace ChaiThela.UI
                     RefreshCursor();
                 });
             }
-            var cb = UIThemeFactory.CreateStyledButton("AmtBtn_Close", _stackPickerPanel.transform, "Cancel",
-                GamePalette.UiEspressoSoft, GamePalette.UiParchmentDark, new Vector2(0, -54), new Vector2(100, 26), 11);
-            cb.onClick.AddListener(() => { _stackPickerPanel.SetActive(false); RefreshCursor(); });
+            var closeBtn = _stackPickerPanel.transform.Find("AmtBtn_Close");
+            if (closeBtn == null)
+            {
+                var cb = UIThemeFactory.CreateStyledButton("AmtBtn_Close", _stackPickerPanel.transform, "Cancel",
+                    GamePalette.UiEspressoSoft, GamePalette.UiParchmentDark, new Vector2(0, -54), new Vector2(100, 26), 11);
+                cb.onClick.AddListener(() => { _stackPickerPanel.SetActive(false); RefreshCursor(); });
+            }
             _stackPickerPanel.SetActive(true);
             RefreshCursor();
         }
@@ -584,11 +630,8 @@ namespace ChaiThela.UI
 
         public void OpenUndersideReserveInventory()
         {
+            CloseAllModals();
             _reserveOpen = true;
-            _storageOpen = false; _phoneOpen = false; _cosmeticsOpen = false;
-            if (StoragePanel != null) StoragePanel.SetActive(false);
-            if (PhonePanel != null) PhonePanel.SetActive(false);
-            if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
 
             if (_reservePanel == null)
             {
@@ -603,7 +646,10 @@ namespace ChaiThela.UI
                     new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-80, 28),
                     TextAnchor.MiddleLeft, FontStyle.Bold);
                 var closeBtn = UIThemeFactory.CreateStyledButton("Close", panel, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment,
-                    new Vector2(274, 180), new Vector2(36, 32), 18);
+                    Vector2.zero, new Vector2(36, 32), 18);
+                var closeRt = closeBtn.GetComponent<RectTransform>();
+                closeRt.anchorMin = closeRt.anchorMax = closeRt.pivot = new Vector2(1f, 1f);
+                closeRt.anchoredPosition = new Vector2(-16f, -16f);
                 closeBtn.onClick.AddListener(CloseReserveInventory);
                 UIThemeFactory.CreateFixedText("Sub", panel, "Separate from [I] Deck Stock · Click any crate to move +2 units up to Thela!", 12, GamePalette.UiParchmentDark,
                     new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -42), new Vector2(-48, 22),
@@ -686,7 +732,16 @@ namespace ChaiThela.UI
 
         public void ToggleTestPanel()
         {
-            _testOpen = !_testOpen;
+            bool willOpen = !_testOpen;
+            if (willOpen)
+            {
+                CloseAllModals();
+                _testOpen = true;
+            }
+            else
+            {
+                _testOpen = false;
+            }
             if (_testOpen && _testPanel == null)
             {
                 var canvas = GetComponentInParent<Canvas>();
@@ -699,7 +754,10 @@ namespace ChaiThela.UI
                 UIThemeFactory.CreateFixedText("Hdr", p, "TESTING & ADVANCED THELA  [F1]", 15, GamePalette.Marigold,
                     new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(-60, 26),
                     TextAnchor.MiddleLeft, FontStyle.Bold);
-                var xBtn = UIThemeFactory.CreateStyledButton("Close", p, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment, new Vector2(188, 165), new Vector2(34, 30), 18);
+                var xBtn = UIThemeFactory.CreateStyledButton("Close", p, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment, Vector2.zero, new Vector2(34, 30), 18);
+                var xRt = xBtn.GetComponent<RectTransform>();
+                xRt.anchorMin = xRt.anchorMax = xRt.pivot = new Vector2(1f, 1f);
+                xRt.anchoredPosition = new Vector2(-16f, -16f);
                 xBtn.onClick.AddListener(ToggleTestPanel);
 
                 var frCust = UIThemeFactory.CreateStyledButton("FrCust", p, "Toggle: Freeze Customer Wait", GamePalette.UiParchment, GamePalette.UiEspresso, new Vector2(0, 114), new Vector2(380, 36), 13);
@@ -738,6 +796,7 @@ namespace ChaiThela.UI
         public void OpenStackPicker(CupStackDispenser disp)
         {
             if (disp == null || PlayerInteractor.Instance == null) return;
+            CloseAllModals();
             int maxTake = disp.GetMaxTakeable(PlayerInteractor.Instance);
             if (maxTake <= 0)
             {
@@ -764,7 +823,8 @@ namespace ChaiThela.UI
             for (int i = _stackPickerPanel.transform.childCount - 1; i >= 0; i--)
             {
                 var ch = _stackPickerPanel.transform.GetChild(i);
-                if (ch.name.StartsWith("AmtBtn_")) Destroy(ch.gameObject);
+                if (ch.name.StartsWith("AmtBtn_") && ch.name != "AmtBtn_Close")
+                    Destroy(ch.gameObject);
             }
 
             float step = 54f;
@@ -852,15 +912,19 @@ namespace ChaiThela.UI
 
         public void ToggleStorageInventory()
         {
-            _storageOpen = !_storageOpen;
-            if (_storageOpen)
+            bool willOpen = !_storageOpen;
+            if (willOpen)
             {
-                _phoneOpen = false; _cosmeticsOpen = false;
-                if (PhonePanel != null) PhonePanel.SetActive(false);
-                if (CosmeticsPanel != null) CosmeticsPanel.SetActive(false);
+                CloseAllModals();
+                _storageOpen = true;
                 EnsureStoragePanelAndPopulate();
+                if (StoragePanel != null) StoragePanel.SetActive(true);
             }
-            if (StoragePanel != null) StoragePanel.SetActive(_storageOpen);
+            else
+            {
+                _storageOpen = false;
+                if (StoragePanel != null) StoragePanel.SetActive(false);
+            }
             RefreshCursor();
         }
 
@@ -889,7 +953,10 @@ namespace ChaiThela.UI
                     TextAnchor.MiddleLeft, FontStyle.Bold);
 
                 var closeBtn = UIThemeFactory.CreateStyledButton("Close", panel, "×", GamePalette.UiEspressoSoft, GamePalette.UiParchment,
-                    new Vector2(268, 174), new Vector2(36, 32), 18);
+                    Vector2.zero, new Vector2(36, 32), 18);
+                var closeRt = closeBtn.GetComponent<RectTransform>();
+                closeRt.anchorMin = closeRt.anchorMax = closeRt.pivot = new Vector2(1f, 1f);
+                closeRt.anchoredPosition = new Vector2(-16f, -16f);
                 closeBtn.onClick.AddListener(ToggleStorageInventory);
 
                 var sub = UIThemeFactory.CreateFixedText("Sub", panel, "Click a slot to grab spare stock directly into your hand!", 12, GamePalette.UiParchmentDark,
@@ -1125,10 +1192,10 @@ namespace ChaiThela.UI
                 listGo.transform.SetParent(TabKirana.transform, false);
                 var lrt = listGo.GetComponent<RectTransform>();
                 lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
-                lrt.anchoredPosition = new Vector2(0, -6);
-                lrt.sizeDelta = new Vector2(266, 232);
+                lrt.anchoredPosition = new Vector2(0, 2);
+                lrt.sizeDelta = new Vector2(266, 224);
                 var vlg = listGo.GetComponent<VerticalLayoutGroup>();
-                vlg.spacing = 4f;
+                vlg.spacing = 3f;
                 vlg.childControlWidth = true;
                 vlg.childControlHeight = false;
                 vlg.childForceExpandWidth = true;
@@ -1228,10 +1295,10 @@ namespace ChaiThela.UI
             UIThemeFactory.AddBrassBorder(row, GamePalette.UiBrass, 1.0f, 6);
 
             UIThemeFactory.CreateFixedText("T", row, title, 10, GamePalette.UiEspresso,
-                new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(8, 0), new Vector2(126, -2),
+                new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(8, 0), new Vector2(116, -2),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
             UIThemeFactory.CreateFixedText("S", row, sub, 9, alreadyOwned ? GamePalette.UiSage : GamePalette.UiMutedText,
-                new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(130, 0), new Vector2(54, -2),
+                new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(126, 0), new Vector2(56, -2),
                 TextAnchor.MiddleCenter, FontStyle.Bold);
 
             string btnLbl = alreadyOwned ? "Owned" : $"+ ₹{price}";
@@ -1389,9 +1456,7 @@ namespace ChaiThela.UI
             Color stripeCol = (accent == GamePalette.UiEspresso) ? GamePalette.UiBrass : accent;
             if (ToastAccentBar != null) ToastAccentBar.color = stripeCol;
 
-            ToastText.color = (accent == GamePalette.UiEspresso)
-                ? GamePalette.UiParchment
-                : Color.Lerp(GamePalette.UiParchment, stripeCol, 0.35f);
+            ToastText.color = GamePalette.UiParchment;
 
             ToastPanel.gameObject.SetActive(true);
             _toastTimer = ToastDuration;
@@ -1408,15 +1473,21 @@ namespace ChaiThela.UI
             var spawner = AmbientNpcSpawner.Instance;
             if (spawner == null) return;
 
+            const int maxVisibleTickets = 5;
+            int validCount = 0;
+            int shownCount = 0;
+
             for (int i = 0; i < spawner.ActiveCustomers.Count; i++)
             {
                 var cust = spawner.ActiveCustomers[i];
                 if (cust == null || cust.Order == null) continue;
+                validCount++;
+                if (shownCount >= maxVisibleTickets) continue;
 
-                var card = UIThemeFactory.CreatePanel($"OrderTicket_{i}", OrdersContainer,
+                var card = UIThemeFactory.CreatePanel($"OrderTicket_{shownCount}", OrdersContainer,
                     new Color(GamePalette.UiParchment.r, GamePalette.UiParchment.g, GamePalette.UiParchment.b, 0.96f),
                     new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(0, -i * 88f), new Vector2(288, 78), true, 12);
+                    new Vector2(0, -shownCount * 88f), new Vector2(304, 78), true, 12);
                 UIThemeFactory.AddBrassBorder(card, GamePalette.UiBrass, 1.6f, 12);
 
                 // Left terracotta accent notch for instant chai-ticket identity
@@ -1435,8 +1506,12 @@ namespace ChaiThela.UI
 
                 // Row 1: Customer name (left) + INR price pill (right)
                 var nameTxt = UIThemeFactory.CreateFixedText("Name", card, cust.Order.CustomerName, 15, GamePalette.UiEspresso,
-                    new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -9), new Vector2(146, 22),
+                    new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -9), new Vector2(136, 22),
                     TextAnchor.MiddleLeft, FontStyle.Bold);
+                nameTxt.resizeTextForBestFit = true;
+                nameTxt.resizeTextMinSize = 11;
+                nameTxt.resizeTextMaxSize = 15;
+                nameTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
                 nameTxt.verticalOverflow = VerticalWrapMode.Truncate;
 
                 var statusPill = UIThemeFactory.CreatePanel("StatusPill", card,
@@ -1499,6 +1574,21 @@ namespace ChaiThela.UI
                     StatusText = statusTxt,
                     StatusBg = statusPill.GetComponent<Image>()
                 });
+                shownCount++;
+            }
+
+            int extraCount = validCount - shownCount;
+            if (extraCount > 0)
+            {
+                var morePill = UIThemeFactory.CreatePanel("OrderOverflowPill", OrdersContainer,
+                    new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.92f),
+                    new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1),
+                    new Vector2(0, -shownCount * 88f), new Vector2(156, 26), true, 12);
+                morePill.GetComponent<Image>().raycastTarget = false;
+                UIThemeFactory.AddBrassBorder(morePill, GamePalette.UiBrass, 1.2f, 12);
+                UIThemeFactory.CreateText("Txt", morePill, $"+{extraCount} more waiting",
+                    11, GamePalette.Marigold, TextAnchor.MiddleCenter, FontStyle.Bold);
+                _orderCards.Add(morePill.gameObject);
             }
         }
 
