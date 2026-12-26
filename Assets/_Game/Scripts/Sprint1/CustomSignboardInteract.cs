@@ -60,14 +60,14 @@ namespace ChaiThela.Sprint1
         {
             if (transform.Find("DynamicBoardCanvas_A") != null) return;
             BuildFace("DynamicBoardCanvas_A",
-                IsPriceBoard ? new Vector3(0f, 0.54f, 0.135f) : new Vector3(0f, 0f, -0.05f),
+                IsPriceBoard ? new Vector3(0f, 0.54f, 0.168f) : new Vector3(0f, 0f, -0.05f),
                 IsPriceBoard ? Quaternion.Euler(11f, 180f, 0f) : Quaternion.identity,
                 out _worldTitleTextA, out _worldLinesTextA);
 
             if (IsPriceBoard)
             {
                 BuildFace("DynamicBoardCanvas_B",
-                    new Vector3(0f, 0.54f, -0.135f),
+                    new Vector3(0f, 0.54f, -0.168f),
                     Quaternion.Euler(11f, 0f, 0f),
                     out _worldTitleTextB, out _worldLinesTextB);
             }

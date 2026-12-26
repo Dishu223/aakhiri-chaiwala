@@ -429,6 +429,10 @@ namespace ChaiThela.Gameplay
                 CleaningSystem.Instance?.SprayWater(RayOrigin.position, RayOrigin.forward);
                 Effects.ProceduralAnimDirector.ApplyHoseRecoil(ActiveHeld.transform);
             }
+            else if (CleaningSystem.Instance != null && CleaningSystem.Instance.WaterSprayFx != null && CleaningSystem.Instance.WaterSprayFx.isPlaying)
+            {
+                CleaningSystem.Instance.WaterSprayFx.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
 
             // Free placement at preview ([Q] or [F]) / Secondary take-cup ([RMB] on tray/patila)
             if (kb.qKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)

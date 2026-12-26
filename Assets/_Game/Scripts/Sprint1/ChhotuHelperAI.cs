@@ -260,10 +260,29 @@ namespace ChaiThela.Sprint1
                         }
                         if (target != null)
                         {
+                            // Consume real stock (cup + milk + water + patti + sugar/gud)!
+                            var eco = EconomyDomain.Instance;
+                            if (eco != null)
+                            {
+                                if (eco.GetCupStock(target.Order.PreferredCup) <= 0)
+                                {
+                                    eco.RaiseToast($"Chhotu needs {target.Order.PreferredCup} cups!", GamePalette.UiVermilion);
+                                    SpeechBubble.Show(transform, $"Bhaiya! {target.Order.PreferredCup} khatam!", 2.5f, 2.35f);
+                                    break;
+                                }
+                                eco.AddCups(target.Order.PreferredCup, -1);
+                                eco.ConsumeIngredient(IngredientId.ChaiPatti, 1);
+                                eco.ConsumeIngredient(IngredientId.Milk, 1);
+                                eco.ConsumeIngredient(target.Order.WantsGud ? IngredientId.Gud : IngredientId.Sugar, 1);
+                                if (target.Order.WantsAdrak) eco.ConsumeIngredient(IngredientId.Adrak, 1);
+                                if (target.Order.WantsElaichi) eco.ConsumeIngredient(IngredientId.Elaichi, 1);
+                                if (target.Order.WantsKaliMirch) eco.ConsumeIngredient(IngredientId.KaliMirch, 1);
+                            }
+
                             bool mistake = Random.value < MistakeChance;
                             int payout = mistake ? Mathf.RoundToInt(target.Order.BasePriceINR * 0.7f) : target.Order.BasePriceINR;
                             int tip = (!mistake && dailyWageINR >= fairWageINR) ? 5 : 0;
-                            EconomyDomain.Instance?.RecordSale(payout, tip, $"{target.Order.CustomerName} (Chhotu)");
+                            eco?.RecordSale(payout, tip, $"{target.Order.CustomerName} (Chhotu)");
                             ProceduralAudioBank.Instance?.PlayCashCascade();
                             SpeechBubble.Show(transform, mistake ? "Thodi cheeni kam/zyada ho gayi!" : "Order ready bhaiya! Ekdum kadak!", 2.8f, 2.35f);
                             target.ForceSatisfiedLeave();

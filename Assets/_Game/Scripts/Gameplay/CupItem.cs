@@ -163,13 +163,20 @@ namespace ChaiThela.Gameplay
             foreach (var kv in ingredients)
                 BrewIngredients[kv.Key] = kv.Value;
 
+            bool isNimbu = ingredients.ContainsKey(IngredientId.Water)
+                        && !ingredients.ContainsKey(IngredientId.ChaiPatti)
+                        && !ingredients.ContainsKey(IngredientId.Milk);
+            if (isNimbu)
+                DisplayName = "Chilled Nimbu Paani";
+
             if (LiquidFillVisual != null)
             {
                 LiquidFillVisual.SetActive(true);
                 var r = LiquidFillVisual.GetComponent<Renderer>();
                 if (r != null && r.material != null && r.material.HasProperty("_BaseColor"))
                 {
-                    Color c = quality == BrewQuality.Perfect ? GamePalette.ChaiPerfect
+                    Color c = isNimbu ? Effects.FluidPourStream.NimbuColor
+                            : quality == BrewQuality.Perfect ? GamePalette.ChaiPerfect
                             : quality == BrewQuality.Bad ? GamePalette.DarkWood
                             : GamePalette.ChaiBrew;
                     r.material.SetColor("_BaseColor", c);

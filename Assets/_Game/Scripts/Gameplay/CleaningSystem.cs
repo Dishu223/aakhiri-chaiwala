@@ -126,6 +126,8 @@ namespace ChaiThela.Gameplay
             }
         }
 
+        private float _sprayStreamCooldown;
+
         public void SprayWater(Vector3 origin, Vector3 forward)
         {
             if (WaterSprayFx != null)
@@ -133,6 +135,16 @@ namespace ChaiThela.Gameplay
                 WaterSprayFx.transform.position = origin + forward * 0.6f + Vector3.down * 0.15f;
                 WaterSprayFx.transform.rotation = Quaternion.LookRotation(forward);
                 if (!WaterSprayFx.isPlaying) WaterSprayFx.Play();
+            }
+
+            _sprayStreamCooldown -= Time.deltaTime;
+            if (_sprayStreamCooldown <= 0f)
+            {
+                _sprayStreamCooldown = 0.08f;
+                Vector3 target = origin + forward * 4.5f;
+                if (Physics.Raycast(origin, forward, out RaycastHit hit, 5.5f, ~0, QueryTriggerInteraction.Ignore))
+                    target = hit.point;
+                Effects.FluidPourStream.PlayPour(origin + forward * 0.45f + Vector3.down * 0.18f, target, Effects.FluidPourStream.WaterColor, 0.16f);
             }
 
             if (Time.time - _lastSpraySound > 0.24f)

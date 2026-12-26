@@ -794,7 +794,7 @@ namespace ChaiThela.EditorTools
             bg.DisplayName = "Phool Jhaadu (Broom)";
             bg.HomeAnchor = thela;
             bg.HeldLocalPos = new Vector3(0.38f, -0.28f, 0.56f);
-            bg.HeldLocalRot = new Vector3(32, -12, 8);
+            bg.HeldLocalRot = new Vector3(32, -12, 188);
             BlenderAssetIntegrator.TryAttachByKey(broom, "Broom", new Vector3(0f, -0.44f, 0f), Vector3.zero, 0.92f, true, true);
 
             // Coiled Water Pipe + Brass Spray Nozzle + magnetic SnapAnchor!

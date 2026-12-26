@@ -219,9 +219,29 @@ namespace ChaiThela.World
             ProceduralMeshFactory.MakePrimitive("WaterTank", PrimitiveType.Cylinder, tankMat, b.transform,
                 new Vector3(w * 0.25f, totalH + 1.25f, d * 0.15f), Vector3.zero, new Vector3(1.45f, 0.85f, 1.45f));
 
-            // Upgrade visual with real Blender CornerShop FBX while keeping main BoxCollider intact
+            // Upgrade visual with real Blender CornerShop FBX & fit collider tightly to actual FBX bounds!
             string bKey = (idx % 2 == 0) ? "Building_CornerA" : "Building_CornerB";
-            BlenderAssetIntegrator.TryAttachByKey(b, bKey, Vector3.zero, new Vector3(0f, 180f, 0f), totalH, fitByHeight: true, disablePrimitiveRenderers: true);
+            var bVis = BlenderAssetIntegrator.TryAttachByKey(b, bKey, Vector3.zero, new Vector3(0f, 180f, 0f), totalH, fitByHeight: true, disablePrimitiveRenderers: true);
+            if (bVis != null)
+            {
+                var bodyCol = b.transform.Find("Body")?.GetComponent<BoxCollider>();
+                if (bodyCol != null)
+                {
+                    var rs = bVis.GetComponentsInChildren<Renderer>(true);
+                    if (rs.Length > 0)
+                    {
+                        Bounds wb = rs[0].bounds;
+                        for (int ri = 1; ri < rs.Length; ri++) wb.Encapsulate(rs[ri].bounds);
+                        Vector3 lc = bodyCol.transform.InverseTransformPoint(wb.center);
+                        Vector3 ls = bodyCol.transform.lossyScale;
+                        bodyCol.center = lc;
+                        bodyCol.size = new Vector3(
+                            ls.x != 0 ? wb.size.x / Mathf.Abs(ls.x) : wb.size.x,
+                            ls.y != 0 ? wb.size.y / Mathf.Abs(ls.y) : wb.size.y,
+                            ls.z != 0 ? wb.size.z / Mathf.Abs(ls.z) : wb.size.z) * 0.94f;
+                    }
+                }
+            }
         }
 
         private static void BuildStreetLamp(Transform parent, Vector3 pos, Material metal, Material bulb, bool addPointLight)

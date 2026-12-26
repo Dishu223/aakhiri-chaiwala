@@ -153,9 +153,23 @@ namespace ChaiThela.Sprint1
             if (CleanCupCount <= 0) return 0;
             int count = CleanCupCount;
             CleanCupCount = 0;
-            EconomyDomain.Instance?.AddCups(dispensedCupType, count);
-            ProceduralAudioBank.Instance?.PlayClink();
-            EconomyDomain.Instance?.RaiseToast($"Grabbed {count} clean {dispensedCupType} cup(s)!", GamePalette.UiSage);
+
+            var interactor = PlayerInteractor.Instance;
+            if (interactor != null && interactor.FindFreeHand() != -1)
+            {
+                var cup = CupStackDispenser.SpawnSingleCup(dispensedCupType);
+                if (count > 1) cup.AddToStack(count - 1);
+                interactor.Grab(cup);
+                ProceduralAudioBank.Instance?.PlayClink();
+                EconomyDomain.Instance?.RaiseToast($"Holding {count} sparkling clean {dispensedCupType} cup(s)!", GamePalette.UiSage);
+            }
+            else
+            {
+                EconomyDomain.Instance?.AddCups(dispensedCupType, count);
+                ProceduralAudioBank.Instance?.PlayClink();
+                EconomyDomain.Instance?.RaiseToast($"Added {count} clean {dispensedCupType} cup(s) to thela stack!", GamePalette.UiSage);
+            }
+
             RefreshCleanCupVisuals();
             return count;
         }
