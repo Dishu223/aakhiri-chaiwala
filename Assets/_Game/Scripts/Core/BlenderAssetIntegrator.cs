@@ -20,6 +20,28 @@ namespace ChaiThela.Core
         /// </summary>
         public static readonly Dictionary<string, string> AssetCatalog = new Dictionary<string, string>
         {
+            // Expansion Pack Add-Ons & Extra Utensils/Stoves
+            { "AddOn_Raincover_Basic",    "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_Raincover_Frame_Basic.fbx" },
+            { "AddOn_Raincover_Advanced", "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_Raincover_Frame_Advanced.fbx" },
+            { "AddOn_SideWing_Left",      "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_SideWing_Left.fbx" },
+            { "AddOn_SideWing_Right",     "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_SideWing_Right.fbx" },
+            { "AddOn_FairyLights_Jhalar", "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_FairyLights_Jhalar.fbx" },
+            { "AddOn_Bunting_Flags",      "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_Bunting_Flags.fbx" },
+            { "AddOn_Diya_CornerBracket", "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_Diya_CornerBracket.fbx" },
+            { "Utensil_Plate_Small",      "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Plate_Steel_Small.fbx" },
+            { "Utensil_Plate_Large",      "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Plate_Steel_Large.fbx" },
+            { "Utensil_Tiffin_3Tier",     "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Tiffin_3Tier.fbx" },
+            { "Utensil_Tiffin_4Tier",     "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Tiffin_4Tier.fbx" },
+            { "Utensil_Dabba_Small",      "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Dabba_Small.fbx" },
+            { "Utensil_Dabba_Medium",     "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Dabba_Medium.fbx" },
+            { "Utensil_Dabba_Large",      "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Utensil_Dabba_Large.fbx" },
+            { "GasStove_1Burner",         "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Appliance_GasStove_1Burner.fbx" },
+            { "GasStove_2Burner",         "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Appliance_GasStove_2Burner.fbx" },
+            { "GasStove_4Burner",         "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Appliance_GasStove_4Burner.fbx" },
+            { "GasStove_5Burner",         "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Appliance_GasStove_5Burner.fbx" },
+            { "EmptyDisplayCase_Small",   "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Case_Empty_Display_Small.fbx" },
+            { "EmptyDisplayCase_Large",   "Assets/_Game/Art/BlenderExports/ExpansionPack/Utensils/Case_Empty_Display_Large.fbx" },
+
             // Sprint 2 Props (blank Chalkboard, UsedGlass Crate, ON/OFF bulbs, Brass Bell, Ketli V2)
             { "Prop_UsedGlass_Crate",     "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_UsedGlass_Crate.fbx" },
             { "Prop_Bulb_Warm_ON",        "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_Bulb_Warm_ON.fbx" },
