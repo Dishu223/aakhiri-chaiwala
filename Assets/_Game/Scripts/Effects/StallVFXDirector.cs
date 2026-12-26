@@ -220,6 +220,7 @@ namespace ChaiThela.Effects
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.Local;
             vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+            vel.y = new ParticleSystem.MinMaxCurve(0f, 0.04f);
             vel.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
 
             var sizeLife = ps.sizeOverLifetime;

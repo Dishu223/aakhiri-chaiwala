@@ -28,36 +28,44 @@ namespace ChaiThela.Gameplay
                 Lever.localEulerAngles = new Vector3(nextOn ? -28f : 28f, 0f, 0f);
             ProceduralAudioBank.Instance?.PlayClick();
 
-            if (nextOn)
+            if (_seqRoutine != null) StopCoroutine(_seqRoutine);
+            _seqRoutine = StartCoroutine(PopLightsSequential(nextOn));
+            EconomyDomain.Instance?.RaiseToast(nextOn ? "Switching on evening bulbs..." : "Switching off bulbs...", GamePalette.UiBrass);
+        }
+
+        private System.Collections.IEnumerator PopLightsSequential(bool turnOn)
+        {
+            if (turnOn)
             {
-                if (_seqRoutine != null) StopCoroutine(_seqRoutine);
-                _seqRoutine = StartCoroutine(PopLightsSequential());
-                EconomyDomain.Instance?.RaiseToast("Switching on evening bulbs...", GamePalette.UiBrass);
+                Owner.SetMasterLights(true);
+                if (Owner.SlotWarmBulbs != null)
+                {
+                    int n = Owner.SlotWarmBulbs.transform.childCount;
+                    for (int i = 0; i < n; i++) Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(false);
+                    for (int i = 0; i < n; i++)
+                    {
+                        Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(true);
+                        ProceduralAudioBank.Instance?.PlayClink();
+                        yield return new WaitForSeconds(0.08f);
+                    }
+                }
+                EconomyDomain.Instance?.RaiseToast("Evening bulbs lit!", GamePalette.Marigold);
             }
             else
             {
-                if (_seqRoutine != null) StopCoroutine(_seqRoutine);
+                if (Owner.SlotWarmBulbs != null)
+                {
+                    int n = Owner.SlotWarmBulbs.transform.childCount;
+                    for (int i = n - 1; i >= 0; i--)
+                    {
+                        Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(false);
+                        ProceduralAudioBank.Instance?.PlayClick();
+                        yield return new WaitForSeconds(0.075f);
+                    }
+                }
                 Owner.SetMasterLights(false);
                 EconomyDomain.Instance?.RaiseToast("Thela Lights OFF", GamePalette.UiBrass);
             }
-        }
-
-        private System.Collections.IEnumerator PopLightsSequential()
-        {
-            // Sequential warm bulb pop-on (#85): enables MasterLights and pulses each bulb one-by-one!
-            Owner.SetMasterLights(true);
-            if (Owner.SlotWarmBulbs != null)
-            {
-                int n = Owner.SlotWarmBulbs.transform.childCount;
-                for (int i = 0; i < n; i++) Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(false);
-                for (int i = 0; i < n; i++)
-                {
-                    Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(true);
-                    ProceduralAudioBank.Instance?.PlayClink();
-                    yield return new WaitForSeconds(0.065f);
-                }
-            }
-            EconomyDomain.Instance?.RaiseToast("Evening bulbs lit!", GamePalette.Marigold);
             _seqRoutine = null;
         }
 

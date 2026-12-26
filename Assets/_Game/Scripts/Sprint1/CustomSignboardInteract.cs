@@ -26,8 +26,10 @@ namespace ChaiThela.Sprint1
             "RAILWAY PLATFORM CHAI"
         };
 
-        private Text _worldTitleText;
-        private Text _worldLinesText;
+        private Text _worldTitleTextA;
+        private Text _worldLinesTextA;
+        private Text _worldTitleTextB;
+        private Text _worldLinesTextB;
 
         private static GameObject _editorModal;
         private static InputField _editorInput;
@@ -56,32 +58,46 @@ namespace ChaiThela.Sprint1
 
         private void EnsureWorldCanvas()
         {
-            var existing = transform.Find("DynamicBoardCanvas");
-            if (existing != null) return;
+            if (transform.Find("DynamicBoardCanvas_A") != null) return;
+            BuildFace("DynamicBoardCanvas_A",
+                IsPriceBoard ? new Vector3(0f, 0.54f, 0.135f) : new Vector3(0f, 0f, -0.05f),
+                IsPriceBoard ? Quaternion.Euler(11f, 180f, 0f) : Quaternion.identity,
+                out _worldTitleTextA, out _worldLinesTextA);
 
-            var cgo = new GameObject("DynamicBoardCanvas");
+            if (IsPriceBoard)
+            {
+                BuildFace("DynamicBoardCanvas_B",
+                    new Vector3(0f, 0.54f, -0.135f),
+                    Quaternion.Euler(11f, 0f, 0f),
+                    out _worldTitleTextB, out _worldLinesTextB);
+            }
+        }
+
+        private void BuildFace(string faceName, Vector3 localPos, Quaternion localRot, out Text titleOut, out Text linesOut)
+        {
+            var cgo = new GameObject(faceName);
             cgo.transform.SetParent(transform, false);
-            cgo.transform.localPosition = IsPriceBoard ? new Vector3(0f, 0.56f, 0.25f) : new Vector3(0f, 0f, -0.05f);
-            cgo.transform.localRotation = Quaternion.identity;
-            cgo.transform.localScale = Vector3.one * 0.0028f;
+            cgo.transform.localPosition = localPos;
+            cgo.transform.localRotation = localRot;
+            cgo.transform.localScale = Vector3.one * 0.0024f;
 
             var canvas = cgo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             var crt = cgo.GetComponent<RectTransform>();
-            crt.sizeDelta = new Vector2(220f, 260f);
+            crt.sizeDelta = new Vector2(210f, 250f);
 
             var bg = cgo.AddComponent<Image>();
-            bg.color = IsPriceBoard ? new Color(0.11f, 0.14f, 0.13f, 0.94f) : new Color(0.48f, 0.14f, 0.10f, 0.96f);
+            bg.color = IsPriceBoard ? new Color(0.11f, 0.14f, 0.13f, 0.96f) : new Color(0.48f, 0.14f, 0.10f, 0.96f);
 
-            _worldTitleText = UIThemeFactory.CreateText("BoardTitle", cgo.transform, CustomTitle, 24, GamePalette.Marigold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            var trt = _worldTitleText.rectTransform;
+            titleOut = UIThemeFactory.CreateText("BoardTitle", cgo.transform, CustomTitle, 22, GamePalette.Marigold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var trt = titleOut.rectTransform;
             trt.anchorMin = new Vector2(0.05f, 0.72f);
             trt.anchorMax = new Vector2(0.95f, 0.95f);
             trt.offsetMin = Vector2.zero;
             trt.offsetMax = Vector2.zero;
 
-            _worldLinesText = UIThemeFactory.CreateText("BoardLines", cgo.transform, "", 19, GamePalette.UiParchment, TextAnchor.MiddleCenter, FontStyle.Bold);
-            var lrt = _worldLinesText.rectTransform;
+            linesOut = UIThemeFactory.CreateText("BoardLines", cgo.transform, "", 18, GamePalette.UiParchment, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var lrt = linesOut.rectTransform;
             lrt.anchorMin = new Vector2(0.08f, 0.08f);
             lrt.anchorMax = new Vector2(0.92f, 0.70f);
             lrt.offsetMin = Vector2.zero;
@@ -90,20 +106,25 @@ namespace ChaiThela.Sprint1
 
         public void RefreshWorldText()
         {
-            if (_worldTitleText != null) _worldTitleText.text = CustomTitle;
-            if (_worldLinesText == null) return;
+            string lines;
             if (!IsPriceBoard)
             {
-                _worldLinesText.text = "GARAM CHAI\nFRESH NASTA";
-                return;
+                lines = "GARAM CHAI\nFRESH NASTA";
+            }
+            else
+            {
+                var dp = DynamicPricingDomain.Instance;
+                int pCutting = dp != null ? dp.GetPrice(MenuPriceItem.CuttingChai) : 10;
+                int pKulhad = dp != null ? dp.GetPrice(MenuPriceItem.KulhadChai) : 15;
+                int pBun = dp != null ? dp.GetPrice(MenuPriceItem.BunMaska) : 25;
+                int pSamosa = dp != null ? dp.GetPrice(MenuPriceItem.Samosa) : 15;
+                lines = $"CUTTING   ₹{pCutting}\nKULHAD    ₹{pKulhad}\nBUN MASKA ₹{pBun}\nSAMOSA    ₹{pSamosa}";
             }
 
-            var dp = DynamicPricingDomain.Instance;
-            int pCutting = dp != null ? dp.GetPrice(MenuPriceItem.CuttingChai) : 10;
-            int pKulhad = dp != null ? dp.GetPrice(MenuPriceItem.KulhadChai) : 15;
-            int pBun = dp != null ? dp.GetPrice(MenuPriceItem.BunMaska) : 25;
-            int pSamosa = dp != null ? dp.GetPrice(MenuPriceItem.Samosa) : 15;
-            _worldLinesText.text = $"CUTTING   ₹{pCutting}\nKULHAD    ₹{pKulhad}\nBUN MASKA ₹{pBun}\nSAMOSA    ₹{pSamosa}";
+            if (_worldTitleTextA != null) _worldTitleTextA.text = CustomTitle;
+            if (_worldLinesTextA != null) _worldLinesTextA.text = lines;
+            if (_worldTitleTextB != null) _worldTitleTextB.text = CustomTitle;
+            if (_worldLinesTextB != null) _worldLinesTextB.text = lines;
         }
 
         public void OnPrimaryInteract(PlayerInteractor interactor) => OpenEditor(this);

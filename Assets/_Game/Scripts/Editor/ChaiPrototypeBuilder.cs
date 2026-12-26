@@ -291,12 +291,12 @@ namespace ChaiThela.EditorTools
 
             var fLightGo = new GameObject("FlameLight");
             fLightGo.transform.SetParent(stove.transform, false);
-            fLightGo.transform.localPosition = new Vector3(0, 0.14f, 0);
+            fLightGo.transform.localPosition = new Vector3(0, 0.088f, 0);
             var fLight = fLightGo.AddComponent<Light>();
             fLight.type = LightType.Point;
             fLight.color = GamePalette.FlameOrange;
-            fLight.range = 1.15f;
-            fLight.intensity = 0.55f;
+            fLight.range = 0.72f;
+            fLight.intensity = 0.24f;
             fLight.enabled = false;
 
             // Patila saucepan sitting cleanly on stove grate
@@ -564,7 +564,7 @@ namespace ChaiThela.EditorTools
 
             ProceduralMeshFactory.MakePrimitive("Handle", PrimitiveType.Cube, brassMat, go.transform, Vector3.zero, new Vector3(0, 22, 0), new Vector3(0.028f, 0.014f, 0.22f));
             ProceduralMeshFactory.MakePrimitive("Bowl", PrimitiveType.Sphere, steelMat, go.transform, new Vector3(-0.042f, 0.004f, -0.115f), Vector3.zero, new Vector3(0.062f, 0.024f, 0.088f));
-            var scoop = ProceduralMeshFactory.MakePrimitive("ScoopMound", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_SpoonScoop", GamePalette.ChaiPattiDark), go.transform, new Vector3(-0.042f, 0.022f, -0.115f), Vector3.zero, new Vector3(0.045f, 0.026f, 0.055f));
+            var scoop = ProceduralMeshFactory.MakePrimitive("ScoopMound", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_SpoonScoop", GamePalette.ChaiPattiDark), go.transform, new Vector3(0.082f, 0.022f, 0f), Vector3.zero, new Vector3(0.042f, 0.024f, 0.048f));
             scoop.SetActive(false);
 
             var col = go.AddComponent<BoxCollider>();
@@ -578,7 +578,7 @@ namespace ChaiThela.EditorTools
             grab.ScoopVisual = scoop;
             grab.HomeAnchor = parent;
             grab.HeldLocalPos = new Vector3(0.28f, -0.22f, 0.46f);
-            grab.HeldLocalRot = new Vector3(24f, -14f, 0f);
+            grab.HeldLocalRot = new Vector3(14f, 166f, 0f);
             if (BlenderAssetIntegrator.TryAttachByKey(go, "TeaSpoon", Vector3.zero, Vector3.zero, 0.24f, false, false) != null)
             {
                 go.transform.Find("Handle")?.gameObject.SetActive(false);
@@ -631,17 +631,21 @@ namespace ChaiThela.EditorTools
             var glowMat = GamePalette.MakeToon("Mat_WarmBulb", GamePalette.WarmBulbGlow, 0.2f, 0.1f, 0f, GamePalette.WarmBulbGlow * 2.2f);
             for (int i = -4; i <= 4; i++)
             {
-                ProceduralMeshFactory.MakePrimitive($"BulbF_{i}", PrimitiveType.Sphere, glowMat, go.transform, new Vector3(i * 0.22f, 2.08f, 0.56f), Vector3.zero, Vector3.one * 0.065f);
+                var bulb = ProceduralMeshFactory.MakePrimitive($"BulbF_{i}", PrimitiveType.Sphere, glowMat, go.transform, new Vector3(i * 0.22f, 2.08f, 0.56f), Vector3.zero, Vector3.one * 0.065f);
+                // Individual warm bulb point lights (NO single blown-out center light!)
+                if (i % 2 == 0)
+                {
+                    var lg = new GameObject($"BulbLight_{i}");
+                    lg.transform.SetParent(bulb.transform, false);
+                    lg.transform.localPosition = new Vector3(0f, -0.12f, 0f);
+                    var light = lg.AddComponent<Light>();
+                    light.type = LightType.Point;
+                    light.color = GamePalette.WarmBulbGlow;
+                    light.range = 2.6f;
+                    light.intensity = 0.46f;
+                    tc.StallLights.Add(light);
+                }
             }
-            var lg = new GameObject("WarmBulbLight");
-            lg.transform.SetParent(go.transform, false);
-            lg.transform.localPosition = new Vector3(0, 1.98f, 0.25f);
-            var light = lg.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = GamePalette.WarmBulbGlow;
-            light.range = 5.5f;
-            light.intensity = 1.0f;
-            tc.StallLights.Add(light);
             return go;
         }
 
