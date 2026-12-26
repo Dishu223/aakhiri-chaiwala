@@ -27,10 +27,13 @@ namespace ChaiThela.Gameplay
             _rig = GetComponent<HumanoidProceduralRig>();
 
             _agent = gameObject.AddComponent<NavMeshAgent>();
-            _agent.speed = UnityEngine.Random.Range(1.25f, 1.9f);
-            _agent.radius = 0.3f;
+            _agent.speed = UnityEngine.Random.Range(1.25f, 1.75f);
+            _agent.angularSpeed = 180f;
+            _agent.acceleration = 6f;
+            _agent.radius = 0.28f;
             _agent.height = 1.7f;
             _agent.stoppingDistance = 0.4f;
+            _agent.avoidancePriority = UnityEngine.Random.Range(25, 75);
             if (_agent.isOnNavMesh && Waypoints.Length > 0)
                 _agent.SetDestination(Waypoints[_index]);
         }
@@ -119,15 +122,16 @@ namespace ChaiThela.Gameplay
 
         private void SpawnAmbientWalkers()
         {
+            // Route pedestrian loops cleanly around sidewalks/roads WITHOUT walking through the thela, Chhotu, dustbin, or dishwasher!
             Vector3[] loopA =
             {
-                new Vector3(-18, 0, 10), new Vector3(18, 0, 10),
-                new Vector3(18, 0, -10), new Vector3(-18, 0, -10)
+                new Vector3(-18, 0, 6.2f), new Vector3(18, 0, 6.2f),
+                new Vector3(18, 0, -13.2f), new Vector3(-18, 0, -13.2f)
             };
             Vector3[] loopB =
             {
-                new Vector3(-10, 0, 26), new Vector3(-10, 0, -26),
-                new Vector3(10, 0, -26), new Vector3(10, 0, 26)
+                new Vector3(-15.5f, 0, 26), new Vector3(-15.5f, 0, -26),
+                new Vector3(15.5f, 0, -26), new Vector3(15.5f, 0, 26)
             };
 
             Color[] skins = { GamePalette.SkinWarmA, GamePalette.SkinWarmB, GamePalette.SkinWarmC };

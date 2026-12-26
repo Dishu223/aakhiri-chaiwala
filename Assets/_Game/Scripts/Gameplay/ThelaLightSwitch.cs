@@ -38,6 +38,9 @@ namespace ChaiThela.Gameplay
 
         private static void SetBulbChildState(Transform bulb, bool isOn)
         {
+            // Never hide the electrical wire or non-bulb structural children!
+            if (bulb.name.IndexOf("Wire", System.StringComparison.OrdinalIgnoreCase) >= 0) return;
+
             var onObj = bulb.Find("BulbON");
             var offObj = bulb.Find("BulbOFF");
             if (onObj != null && offObj != null)
@@ -45,7 +48,7 @@ namespace ChaiThela.Gameplay
                 onObj.gameObject.SetActive(isOn);
                 offObj.gameObject.SetActive(!isOn);
             }
-            else
+            else if (bulb.name.StartsWith("Bulb"))
             {
                 bulb.gameObject.SetActive(isOn);
             }
