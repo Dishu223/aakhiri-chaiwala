@@ -105,6 +105,16 @@ namespace ChaiThela.Sprint1
                     Vector3 look = ThelaController.Instance.transform.position - transform.position;
                     look.y = 0f;
                     if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 5f * Time.deltaTime);
+
+                    // CHH-01: Pourer steady tilt & focus lean animation on Chhotu's visual model
+                    var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+                    if (vis != null)
+                    {
+                        float cycle = Mathf.Repeat(Time.time * 0.9f, 1f);
+                        float tilt = Mathf.Sin(cycle * Mathf.PI) * 14f;
+                        vis.localEulerAngles = new Vector3(tilt, 0f, Mathf.Sin(Time.time * 2.1f) * 2.5f);
+                        vis.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(Time.time * 1.8f)) * 0.015f, 0f);
+                    }
                 }
             }
             else if (ActivePourer == this)

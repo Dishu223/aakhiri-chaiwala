@@ -98,7 +98,8 @@ namespace ChaiThela.Gameplay
             {
                 if (EconomyDomain.Instance != null)
                 {
-                    EconomyDomain.Instance.CashINR = Mathf.Max(0, EconomyDomain.Instance.CashINR - 1000);
+                    int fine = Mathf.Min(1000, EconomyDomain.Instance.CashINR);
+                    if (fine > 0) EconomyDomain.Instance.TrySpend(fine, "Constable Fine");
                     EconomyDomain.Instance.RaiseToast("Hitting Constable! Fined -₹1,000 & held overnight!", GamePalette.UiVermilion);
                 }
                 StartCoroutine(ConstableArrestTransition());
@@ -163,9 +164,7 @@ namespace ChaiThela.Gameplay
 
             if (World.TimeCycleController.Instance != null)
             {
-                World.TimeCycleController.Instance.CurrentDay += 1;
-                World.TimeCycleController.Instance.Hours = 7.0f;
-                World.TimeCycleController.Instance.ApplyLighting();
+                World.TimeCycleController.Instance.SleepToDawn();
             }
 
             yield return new WaitForSeconds(1.25f);

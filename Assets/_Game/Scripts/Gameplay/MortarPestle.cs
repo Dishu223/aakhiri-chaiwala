@@ -92,6 +92,7 @@ namespace ChaiThela.Gameplay
                 ProceduralAudioBank.Instance?.PlayCrunch();
                 UI.GameJuiceFX.Instance?.Shake(0.025f, 0.08f);
                 if (DustParticles != null) DustParticles.Play();
+                Effects.ProceduralAnimDirector.PlayMortarCrush(PestleTransform);
 
                 if (IsCrushed)
                 {

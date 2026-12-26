@@ -179,6 +179,7 @@ namespace ChaiThela.Gameplay
 
             EconomyDomain.Instance?.AddCups(Type, amount);
             RefreshVisualStock();
+            Effects.ProceduralAnimDirector.PlaySnapBounce(transform);
             ProceduralAudioBank.Instance?.PlayClink();
             EconomyDomain.Instance?.RaiseToast(
                 amount > 1 ? $"Returned {amount} {Type} cups to stack" : $"Returned {Type} cup to stack",

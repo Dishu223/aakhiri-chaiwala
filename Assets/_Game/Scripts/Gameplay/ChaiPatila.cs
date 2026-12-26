@@ -133,6 +133,7 @@ namespace ChaiThela.Gameplay
                 if (TryAddIngredient(IngredientId.Water))
                 {
                     ProceduralAudioBank.Instance?.PlayPour();
+                    Effects.ProceduralAnimDirector.PlayPourTilt(held.transform, 0.55f);
                     Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, Effects.FluidPourStream.WaterColor, 0.55f);
                 }
                 return;
@@ -143,6 +144,7 @@ namespace ChaiThela.Gameplay
                 if (TryAddIngredient(IngredientId.Milk))
                 {
                     ProceduralAudioBank.Instance?.PlayPour();
+                    Effects.ProceduralAnimDirector.PlayPourTilt(held.transform, 0.55f);
                     Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, Effects.FluidPourStream.MilkColor, 0.55f);
                 }
                 return;
@@ -174,6 +176,7 @@ namespace ChaiThela.Gameplay
                         }
                         ServingsRemaining--;
                         ProceduralAudioBank.Instance?.PlayPour();
+                        Effects.ProceduralAnimDirector.PlayPourTilt(transform, 0.6f);
                         Effects.FluidPourStream.PlayPour(transform.position + Vector3.up * 0.14f, cup.transform.position + Vector3.up * 0.07f,
                             FinalQuality == BrewQuality.Perfect ? Effects.FluidPourStream.KadakChaiColor : Effects.FluidPourStream.ChaiColor, 0.6f);
                         EconomyDomain.Instance?.RaiseToast($"Poured {FinalQuality} Chai ({ServingsRemaining} left)", GamePalette.UiBrass);

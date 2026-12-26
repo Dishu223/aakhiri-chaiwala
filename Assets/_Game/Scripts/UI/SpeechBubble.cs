@@ -76,8 +76,21 @@ namespace ChaiThela.UI
                 Vector3 toCam = transform.position - _cachedCam.transform.position;
                 transform.rotation = Quaternion.LookRotation(toCam);
                 float dist = toCam.magnitude;
-                float scale = Mathf.Clamp(0.0042f * (dist / 4.2f), 0.0032f, 0.0060f);
-                transform.localScale = Vector3.one * scale;
+                float baseScale = Mathf.Clamp(0.0042f * (dist / 4.2f), 0.0032f, 0.0060f);
+
+                // VFX-06: Spring overshoot pop-in (0 -> 1.14 -> 1.0) + gentle float bob + pop-out!
+                float age = _duration - _timer;
+                float pop = 1f;
+                if (age < 0.26f)
+                {
+                    float u = Mathf.Clamp01(age / 0.26f);
+                    pop = u < 0.65f ? Mathf.Lerp(0f, 1.14f, u / 0.65f) : Mathf.Lerp(1.14f, 1.0f, (u - 0.65f) / 0.35f);
+                }
+                else if (_timer < 0.16f)
+                {
+                    pop = Mathf.Clamp01(_timer / 0.16f);
+                }
+                transform.localScale = Vector3.one * (baseScale * pop);
             }
 
             if (_timer > 0f)

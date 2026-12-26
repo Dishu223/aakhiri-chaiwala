@@ -261,6 +261,14 @@ namespace ChaiThela.Sprint1
 
         private void AnimateHeadBob(float freq, float degrees)
         {
+            // DOG-04: Eating biscuit chomp + head dip directly on Blender VisualModel!
+            var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+            if (vis != null)
+            {
+                float dip = Mathf.Abs(Mathf.Sin(_animTime * freq)) * degrees * 0.65f + 8f;
+                vis.localEulerAngles = new Vector3(dip, 0f, 0f);
+                vis.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_animTime * freq * 0.5f)) * 0.015f, 0f);
+            }
             if (HeadTransform == null) return;
             float pitch = Mathf.Abs(Mathf.Sin(_animTime * freq)) * degrees + 16f;
             HeadTransform.localRotation = _headBaseRot * Quaternion.Euler(pitch, 0f, 0f);
@@ -268,6 +276,13 @@ namespace ChaiThela.Sprint1
 
         private void AnimateHeadTiltSleep()
         {
+            // DOG-01 / DOG-02: Gentle resting sit/sleep breathing on Blender VisualModel!
+            var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+            if (vis != null)
+            {
+                vis.localPosition = new Vector3(0f, -0.06f + Mathf.Sin(_animTime * 1.4f) * 0.01f, 0f);
+                vis.localEulerAngles = new Vector3(6f, 0f, 10f);
+            }
             if (HeadTransform == null) return;
             HeadTransform.localRotation = Quaternion.Slerp(HeadTransform.localRotation, _headBaseRot * Quaternion.Euler(22f, 0f, 18f), Time.deltaTime * 4f);
         }
@@ -280,6 +295,13 @@ namespace ChaiThela.Sprint1
 
         private void AnimateTail(float freq, float angle)
         {
+            // DOG-03 / DOG-05: Happy tail-wag sway & bouncy trot on Blender VisualModel!
+            var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+            if (vis != null && CurrentState == DogState.HappyRun)
+            {
+                vis.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_animTime * 11f)) * 0.045f, 0f);
+                vis.localEulerAngles = new Vector3(0f, Mathf.Sin(_animTime * freq) * 6f, 0f);
+            }
             if (TailTransform == null) return;
             float yaw = Mathf.Sin(_animTime * freq) * angle;
             TailTransform.localRotation = _tailBaseRot * Quaternion.Euler(0f, yaw, 0f);

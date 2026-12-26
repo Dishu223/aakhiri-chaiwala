@@ -427,6 +427,7 @@ namespace ChaiThela.Gameplay
             if (ActiveHeld != null && ActiveHeld.Kind == ToolKind.WaterPipe && mouse.leftButton.isPressed)
             {
                 CleaningSystem.Instance?.SprayWater(RayOrigin.position, RayOrigin.forward);
+                Effects.ProceduralAnimDirector.ApplyHoseRecoil(ActiveHeld.transform);
             }
 
             // Free placement at preview ([Q] or [F]) / Secondary take-cup ([RMB] on tray/patila)
