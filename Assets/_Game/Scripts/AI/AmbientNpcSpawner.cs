@@ -133,17 +133,15 @@ namespace ChaiThela.Gameplay
                 int style = i % 3;
                 var visual = ProceduralMeshFactory.BuildStylizedNpc($"NPC_Style{style}", npc.transform,
                     skins[i % skins.Length], tops[i % tops.Length], bottoms[i % bottoms.Length], GamePalette.HairDark, style);
-                string walkerKey = (i % 7) switch
+                string[] riggedKeys =
                 {
-                    0 => "Char_Commuter",
-                    1 => "Char_Aunty",
-                    2 => "Char_Student",
-                    3 => "Char_CorporateExec",
-                    4 => "Char_Constable",
-                    5 => "Char_VloggerGuy",
-                    _ => "Char_VloggerWife"
+                    "Rigged_Commuter_Rajesh", "Rigged_Aunty_Sunita", "Rigged_Student_Arjun", "Rigged_Student_Priya",
+                    "Rigged_Constable_Ramesh", "Rigged_Corporate_Vikram", "Rigged_OldUncle_Sharma", "Rigged_AutoDriver_Munna",
+                    "Rigged_Doctor_Meera", "Rigged_GymBro_Kabir", "Rigged_Grandma_Dadi", "Rigged_Vlogger_Saurav",
+                    "Rigged_VloggerWife_Ritu", "Rigged_Chef_Halwai", "Rigged_Delivery_Rider"
                 };
-                if (walkerKey == "Char_Constable") hitReact.IsConstable = true;
+                string walkerKey = riggedKeys[i % riggedKeys.Length];
+                if (walkerKey == "Rigged_Constable_Ramesh") hitReact.IsConstable = true;
                 if (BlenderAssetIntegrator.TryAttachByKey(npc, walkerKey, Vector3.zero, Vector3.zero, 1.68f, true, false) != null)
                 {
                     visual.SetActive(false);
@@ -187,8 +185,19 @@ namespace ChaiThela.Gameplay
             if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 4f, NavMesh.AllAreas)) waitSpot = hitW.position;
             if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 6f, NavMesh.AllAreas)) exitSpot = hitE.position;
 
-            int style = UnityEngine.Random.Range(0, 3);
-            bool isFemale = (style == 1);
+            string[] maleKeys =
+            {
+                "Rigged_Commuter_Rajesh", "Rigged_Student_Arjun", "Rigged_Corporate_Vikram",
+                "Rigged_OldUncle_Sharma", "Rigged_AutoDriver_Munna", "Rigged_GymBro_Kabir",
+                "Rigged_Vlogger_Saurav", "Rigged_Chef_Halwai", "Rigged_Delivery_Rider"
+            };
+            string[] femaleKeys =
+            {
+                "Rigged_Aunty_Sunita", "Rigged_Student_Priya", "Rigged_Doctor_Meera",
+                "Rigged_Grandma_Dadi", "Rigged_VloggerWife_Ritu"
+            };
+            bool isFemale = UnityEngine.Random.value < 0.38f;
+            int style = isFemale ? 1 : (UnityEngine.Random.value < 0.5f ? 0 : 2);
             var order = CreateRandomOrder(isFemale);
             var go = new GameObject($"Customer_{order.CustomerName}");
             go.transform.position = spawnPos;
@@ -196,7 +205,7 @@ namespace ChaiThela.Gameplay
             Color skin = style == 0 ? GamePalette.SkinWarmA : style == 1 ? GamePalette.SkinWarmB : GamePalette.SkinWarmC;
             Color top = style == 0 ? GamePalette.ShirtSky : style == 1 ? GamePalette.SareeMagenta : GamePalette.HoodieMustard;
             var visual = ProceduralMeshFactory.BuildStylizedNpc($"CustomerVisual_{style}", go.transform, skin, top, GamePalette.TrousersSlate, GamePalette.HairDark, style);
-            string custKey = style == 0 ? "Char_Commuter" : style == 1 ? "Char_Aunty" : "Char_Student";
+            string custKey = isFemale ? femaleKeys[UnityEngine.Random.Range(0, femaleKeys.Length)] : maleKeys[UnityEngine.Random.Range(0, maleKeys.Length)];
             var attachedCust = BlenderAssetIntegrator.TryAttachByKey(go, custKey, Vector3.zero, Vector3.zero, 1.68f, true, false);
             if (attachedCust != null) visual.SetActive(false);
 

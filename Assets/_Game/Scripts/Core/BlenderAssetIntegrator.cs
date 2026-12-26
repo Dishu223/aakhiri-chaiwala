@@ -20,6 +20,24 @@ namespace ChaiThela.Core
         /// </summary>
         public static readonly Dictionary<string, string> AssetCatalog = new Dictionary<string, string>
         {
+            // 16 Mixamo-Compatible Humanoid Rigged Indian Characters (21 bones each)
+            { "Rigged_Commuter_Rajesh",   "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Commuter_Rajesh.fbx" },
+            { "Rigged_Aunty_Sunita",      "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Aunty_Sunita.fbx" },
+            { "Rigged_Student_Arjun",     "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Student_Arjun.fbx" },
+            { "Rigged_Student_Priya",     "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Student_Priya.fbx" },
+            { "Rigged_Constable_Ramesh",  "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Constable_Ramesh.fbx" },
+            { "Rigged_Corporate_Vikram",  "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Corporate_Vikram.fbx" },
+            { "Rigged_Chhotu_Helper",     "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Chhotu_Helper.fbx" },
+            { "Rigged_OldUncle_Sharma",   "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_OldUncle_Sharma.fbx" },
+            { "Rigged_AutoDriver_Munna",  "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_AutoDriver_Munna.fbx" },
+            { "Rigged_Doctor_Meera",      "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Doctor_Meera.fbx" },
+            { "Rigged_GymBro_Kabir",      "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_GymBro_Kabir.fbx" },
+            { "Rigged_Grandma_Dadi",      "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Grandma_Dadi.fbx" },
+            { "Rigged_Vlogger_Saurav",    "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Vlogger_Saurav.fbx" },
+            { "Rigged_VloggerWife_Ritu",  "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_VloggerWife_Ritu.fbx" },
+            { "Rigged_Chef_Halwai",       "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Chef_Halwai.fbx" },
+            { "Rigged_Delivery_Rider",    "Assets/_Game/Art/BlenderExports/RiggedCharacters/Rigged_Delivery_Rider.fbx" },
+
             // Expansion Pack Add-Ons & Extra Utensils/Stoves
             { "AddOn_Raincover_Basic",    "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_Raincover_Frame_Basic.fbx" },
             { "AddOn_Raincover_Advanced", "Assets/_Game/Art/BlenderExports/ExpansionPack/ThelaAddOns/AddOn_Raincover_Frame_Advanced.fbx" },
