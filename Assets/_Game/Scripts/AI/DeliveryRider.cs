@@ -38,7 +38,13 @@ namespace ChaiThela.Gameplay
         {
             get
             {
-                if (BoxKind == DeliveryBoxKind.FoodCase) return $"Food Case Box ({BoxLabel})";
+                if (BoxKind == DeliveryBoxKind.FoodCase)
+                {
+                    string lbl = string.IsNullOrEmpty(BoxLabel) && FoodCaseKindIndex >= 0
+                        ? ChaiThela.Advanced.DisplayCaseCatalog.GetShortName((ChaiThela.Advanced.DisplayCaseKind)FoodCaseKindIndex) + " Case"
+                        : BoxLabel;
+                    return $"Food Case Box ({lbl})";
+                }
                 if (BonusCupType.HasValue) return $"Delivery Box ({BonusCupQty} {BonusCupType} Cups)";
                 return $"Delivery Box ({Ingredient} ×{Quantity})";
             }

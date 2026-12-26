@@ -65,9 +65,14 @@ namespace ChaiThela.Gameplay
         private int _nextOrderId = 1;
         private float _spawnTimer = 3.0f;
 
-        private static readonly string[] Names =
+        private static readonly string[] MaleNames =
         {
-            "Sharmaji", "Priya", "Rohan", "Anita Didi", "Vikram", "Neha", "Raju", "Karan", "Meenakshi", "Deepak"
+            "Sharmaji", "Rohan", "Vikram", "Raju", "Karan", "Deepak", "Verma Uncle", "Arjun", "Suresh", "Manoj"
+        };
+
+        private static readonly string[] FemaleNames =
+        {
+            "Priya", "Anita Didi", "Neha", "Meenakshi", "Sunita Aunty", "Kavita", "Pooja", "Ananya", "Rekha Didi", "Divya"
         };
 
         private static readonly string[] Requests =
@@ -141,7 +146,8 @@ namespace ChaiThela.Gameplay
 
             float demand = TimeCycleController.Instance != null ? TimeCycleController.Instance.GetCustomerDemandMultiplier() : 1f;
             float attract = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetAttractivenessNormalized() : 0.6f;
-            float interval = Mathf.Lerp(16f, 6.5f, Mathf.Clamp01(demand * 0.6f + attract * 0.4f));
+            float priceMult = ChaiThela.Sprint1.DynamicPricingDomain.Instance != null ? ChaiThela.Sprint1.DynamicPricingDomain.Instance.GetArrivalMultiplier() : 1f;
+            float interval = Mathf.Lerp(16f, 6.5f, Mathf.Clamp01(demand * 0.6f + attract * 0.4f)) / Mathf.Max(0.25f, priceMult);
 
             _spawnTimer -= Time.deltaTime;
             if (_spawnTimer <= 0f)
@@ -167,11 +173,12 @@ namespace ChaiThela.Gameplay
             if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 4f, NavMesh.AllAreas)) waitSpot = hitW.position;
             if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 6f, NavMesh.AllAreas)) exitSpot = hitE.position;
 
-            var order = CreateRandomOrder();
+            int style = UnityEngine.Random.Range(0, 3);
+            bool isFemale = (style == 1);
+            var order = CreateRandomOrder(isFemale);
             var go = new GameObject($"Customer_{order.CustomerName}");
             go.transform.position = spawnPos;
 
-            int style = UnityEngine.Random.Range(0, 3);
             Color skin = style == 0 ? GamePalette.SkinWarmA : style == 1 ? GamePalette.SkinWarmB : GamePalette.SkinWarmC;
             Color top = style == 0 ? GamePalette.ShirtSky : style == 1 ? GamePalette.SareeMagenta : GamePalette.HoodieMustard;
             var visual = ProceduralMeshFactory.BuildStylizedNpc($"CustomerVisual_{style}", go.transform, skin, top, GamePalette.TrousersSlate, GamePalette.HairDark, style);
@@ -201,19 +208,20 @@ namespace ChaiThela.Gameplay
             OnOrdersUpdated?.Invoke();
         }
 
-        private CustomerOrder CreateRandomOrder()
+        private CustomerOrder CreateRandomOrder(bool isFemale)
         {
             int preset = UnityEngine.Random.Range(0, 6);
-            // Pick a unique name not currently used by another active customer
-            string chosenName = Names[UnityEngine.Random.Range(0, Names.Length)];
-            for (int tries = 0; tries < 10; tries++)
+            string[] pool = isFemale ? FemaleNames : MaleNames;
+            // Pick a unique gender-matched name not currently used by another active customer
+            string chosenName = pool[UnityEngine.Random.Range(0, pool.Length)];
+            for (int tries = 0; tries < 12; tries++)
             {
                 bool taken = false;
                 for (int i = 0; i < ActiveCustomers.Count; i++)
                     if (ActiveCustomers[i] != null && ActiveCustomers[i].Order != null && ActiveCustomers[i].Order.CustomerName == chosenName)
                         taken = true;
                 if (!taken) break;
-                chosenName = Names[UnityEngine.Random.Range(0, Names.Length)];
+                chosenName = pool[UnityEngine.Random.Range(0, pool.Length)];
             }
 
             float waitSec = UnityEngine.Random.Range(180f, 300f); // 3 to 5 minutes!

@@ -1177,9 +1177,10 @@ namespace ChaiThela.UI
             var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
             handleGo.transform.SetParent(handleArea.transform, false);
             var hRt = handleGo.GetComponent<RectTransform>();
-            hRt.sizeDelta = new Vector2(24f, 24f);
+            hRt.sizeDelta = new Vector2(22f, 0f);
             var hImg = handleGo.GetComponent<Image>();
             hImg.sprite = UIThemeFactory.GetCircleSprite();
+            hImg.preserveAspect = true;
             hImg.color = GamePalette.UiEspresso;
             UIThemeFactory.AddSoftDropShadow(hRt, -2f, 0.35f);
 

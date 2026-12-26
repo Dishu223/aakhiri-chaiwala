@@ -221,6 +221,14 @@ namespace ChaiThela.Gameplay
             }
         }
 
+        public void ConsumeServings(int count)
+        {
+            if (count <= 0) return;
+            ServingsRemaining = Mathf.Max(0, ServingsRemaining - count);
+            if (ServingsRemaining <= 0) ResetPatila();
+            else { UpdateVisuals(); OnPatilaChanged?.Invoke(this); }
+        }
+
         public void PourIntoCup(CupItem cup)
         {
             if (cup == null || cup.IsFilled || !IsBrewComplete || ServingsRemaining <= 0) return;

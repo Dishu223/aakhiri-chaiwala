@@ -83,6 +83,7 @@ namespace ChaiThela.Gameplay
             go.GetComponent<Renderer>().sharedMaterial = _spillMat;
             var m = go.AddComponent<MessSpot>();
             m.Type = MessType.ChaiSpill;
+            go.AddComponent<ChaiThela.Sprint1.ChaiSlipTrap>();
             _messes.Add(m);
             UpdateCleanlinessScore();
         }
@@ -171,6 +172,14 @@ namespace ChaiThela.Gameplay
         {
             float score = Mathf.Clamp(100f - _messes.Count * 9.5f, 15f, 100f);
             EconomyDomain.Instance?.SetCleanliness(score);
+        }
+
+        public void ClearAllMesses()
+        {
+            for (int i = _messes.Count - 1; i >= 0; i--)
+                if (_messes[i] != null) Destroy(_messes[i].gameObject);
+            _messes.Clear();
+            UpdateCleanlinessScore();
         }
 
         public int ActiveMessCount => _messes.Count;

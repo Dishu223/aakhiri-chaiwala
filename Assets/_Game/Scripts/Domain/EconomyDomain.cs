@@ -210,6 +210,12 @@ namespace ChaiThela.Domain
             string tipText = tipINR > 0 ? $" (+₹{tipINR} tip)" : "";
             Color col = tipINR >= 8 ? GamePalette.UiBrass : GamePalette.UiSage;
             RaiseToast($"+₹{basePriceINR}{tipText} · {label}", col);
+
+            if (basePriceINR > 0)
+            {
+                var qr = UnityEngine.Object.FindAnyObjectByType<ChaiThela.Sprint1.UpiSoundbox>();
+                qr?.NotifyPayment(basePriceINR + tipINR);
+            }
         }
 
         public void SetCleanliness(float percent)
@@ -240,10 +246,15 @@ namespace ChaiThela.Domain
 
         public void EndOfDaySettlement()
         {
+            int sales = TodayRevenueINR;
+            int tips = TodayTipsINR;
+            int expenses = TodayExpensesINR;
             int paid = Mathf.Min(CashINR, dailyRentINR);
             CashINR -= paid;
             TodayExpensesINR += paid;
+            int day = World.TimeCycleController.Instance != null ? World.TimeCycleController.Instance.CurrentDay : 1;
             RaiseToast($"Day ended · Rent paid ₹{paid} · Served {CupsServedToday} cups", GamePalette.UiBrass);
+            ChaiThela.Sprint1.ThermalHisabUI.Instance?.ShowEndOfDayReceipt(day, sales, tips, expenses, paid, CashINR);
             TodayRevenueINR = 0;
             TodayTipsINR = 0;
             TodayExpensesINR = 0;
