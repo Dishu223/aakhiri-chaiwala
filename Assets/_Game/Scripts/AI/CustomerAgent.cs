@@ -222,6 +222,8 @@ namespace ChaiThela.Gameplay
             State = CustomerState.Leaving;
             UI.SpeechBubble.Show(transform, "Ah, ekdum kadak!", 2.8f, 2.35f);
 
+            var sipRig = GetComponent<HumanoidProceduralRig>();
+            if (sipRig != null) sipRig.IsDrinking = true;
             float sipTime = 5.5f;
             float elapsed = 0f;
             while (elapsed < sipTime)
@@ -231,6 +233,7 @@ namespace ChaiThela.Gameplay
                     _visualRoot.localEulerAngles = new Vector3(Mathf.Sin(elapsed * 2.2f) * 3.5f, 0f, 0f);
                 yield return null;
             }
+            if (sipRig != null) { sipRig.IsDrinking = false; sipRig.IsSeated = false; }
             if (_visualRoot != null) _visualRoot.localEulerAngles = Vector3.zero;
             ReleaseSeat();
 
@@ -385,8 +388,9 @@ namespace ChaiThela.Gameplay
                         || (_visualRoot.parent != null && _visualRoot.parent.name == Core.BlenderAssetIntegrator.VisualContainerName);
                     if (isBlenderRig)
                     {
-                        // Blender static character mesh: rest gently perched on seat edge without stretching missing bones
-                        _visualRoot.localPosition = new Vector3(0f, 0.0f, 0.24f);
+                        var rig = GetComponent<HumanoidProceduralRig>();
+                        if (rig != null) rig.IsSeated = true;
+                        _visualRoot.localPosition = Vector3.zero;
                         _visualRoot.localEulerAngles = Vector3.zero;
                     }
                     else

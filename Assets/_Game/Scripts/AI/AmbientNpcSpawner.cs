@@ -149,6 +149,7 @@ namespace ChaiThela.Gameplay
 
                 var walker = npc.AddComponent<AmbientWalker>();
                 walker.Init(loop, (startIdx + 1) % loop.Length, visual.activeSelf ? visual.transform : npc.transform.Find(BlenderAssetIntegrator.VisualContainerName));
+                npc.AddComponent<HumanoidProceduralRig>();
             }
         }
 
@@ -218,6 +219,7 @@ namespace ChaiThela.Gameplay
             var agent = go.AddComponent<CustomerAgent>();
             var custVisRoot = attachedCust != null ? go.transform.Find(BlenderAssetIntegrator.VisualContainerName) : visual.transform;
             agent.Initialize(order, waitSpot, exitSpot, custVisRoot != null ? custVisRoot : visual.transform);
+            go.AddComponent<HumanoidProceduralRig>();
             agent.OnOrderClosed += HandleOrderClosed;
             ActiveCustomers.Add(agent);
             OnOrdersUpdated?.Invoke();

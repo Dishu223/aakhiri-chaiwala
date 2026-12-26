@@ -227,6 +227,7 @@ namespace ChaiThela.Sprint1
             cc.center = new Vector3(0f, 0.72f, 0f); cc.height = 1.44f; cc.radius = 0.28f;
             chhotuGo.AddComponent<ChhotuHelperAI>();
             BlenderAssetIntegrator.TryAttachByKey(chhotuGo, "Rigged_Chhotu_Helper", Vector3.zero, Vector3.zero, 1.44f, true, true);
+            chhotuGo.AddComponent<HumanoidProceduralRig>();
         }
 
         private void Update()

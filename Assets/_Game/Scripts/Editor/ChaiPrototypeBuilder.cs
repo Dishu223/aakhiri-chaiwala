@@ -252,8 +252,17 @@ namespace ChaiThela.EditorTools
 
             // Upgrade THELA chassis visual to our latest ultra-detailed Blender FBX (Thela_Basic_Chai.fbx)!
             // Preserves all interactive props, stove, dabbe, cups, push handles, light switch & colliders!
-            if (BlenderAssetIntegrator.TryAttachByKey(root, "Thela_Basic", Vector3.zero, Vector3.zero, 2.28f, true, false) != null)
+            var thelaVis = BlenderAssetIntegrator.TryAttachByKey(root, "Thela_Basic", Vector3.zero, Vector3.zero, 2.28f, true, false);
+            if (thelaVis != null)
             {
+                // Hide any baked lower bulbs inside Thela_Basic_Chai.fbx so our new ON/OFF Edison wire bulbs replace them cleanly!
+                var visRends = thelaVis.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < visRends.Length; r++)
+                {
+                    string rn = visRends[r].gameObject.name.ToLowerInvariant();
+                    if (rn.Contains("bulb") || rn.Contains("lamp"))
+                        visRends[r].enabled = false;
+                }
                 string[] hideParts = { "CabinetBody", "FrontPanel", "LowerTrim", "SteelDeck", "LowerShelf", "Wheel_FL", "Wheel_FR", "Wheel_BL", "Wheel_BR", "FramePole_0", "FramePole_1", "FramePole_2", "FramePole_3", "Cosmetic_Awning_Striped", "Cosmetic_Signboard" };
                 for (int i = 0; i < hideParts.Length; i++)
                 {
@@ -629,21 +638,46 @@ namespace ChaiThela.EditorTools
             go.transform.SetParent(parent, false);
             go.AddComponent<BlenderAssetSlot>().AssetName = "Cosmetic_Lights_WarmBulbs";
             var glowMat = GamePalette.MakeToon("Mat_WarmBulb", GamePalette.WarmBulbGlow, 0.2f, 0.1f, 0f, GamePalette.WarmBulbGlow * 2.2f);
+            // Continuous curved black electrical wire strung cleanly under front awning edge!
+            var wireGo = new GameObject("BulbWire");
+            wireGo.transform.SetParent(go.transform, false);
+            var lr = wireGo.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.positionCount = 17;
+            lr.startWidth = 0.014f;
+            lr.endWidth = 0.014f;
+            lr.material = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = new Color(0.08f, 0.08f, 0.09f) };
+            for (int w = 0; w < 17; w++)
+            {
+                float u = (w / 16f) * 2f - 1f;
+                float wx = u * 0.94f;
+                float sag = (1f - u * u) * 0.075f;
+                lr.SetPosition(w, new Vector3(wx, 1.98f - sag, 0.56f));
+            }
+
+            // Hang our 9 Edison ON/OFF bulbs directly FROM the wire (socket at top, glowing glass hanging DOWN!)
             for (int i = -4; i <= 4; i++)
             {
+                float u = i / 4f;
+                float bx = u * 0.88f;
+                float sag = (1f - u * u) * 0.075f;
                 var bulb = new GameObject($"BulbF_{i}");
                 bulb.transform.SetParent(go.transform, false);
-                bulb.transform.localPosition = new Vector3(i * 0.22f, 2.08f, 0.56f);
+                bulb.transform.localPosition = new Vector3(bx, 1.98f - sag - 0.11f, 0.56f);
 
                 var onVis = new GameObject("BulbON");
                 onVis.transform.SetParent(bulb.transform, false);
-                if (BlenderAssetIntegrator.TryAttachByKey(onVis, "Prop_Bulb_Warm_ON", Vector3.zero, new Vector3(180f, 0f, 0f), 0.11f, true, false) == null)
+                if (BlenderAssetIntegrator.TryAttachByKey(onVis, "Prop_Bulb_Warm_ON", Vector3.zero, Vector3.zero, 0.11f, true, false) == null)
                     ProceduralMeshFactory.MakePrimitive("SphereON", PrimitiveType.Sphere, glowMat, onVis.transform, Vector3.zero, Vector3.zero, Vector3.one * 0.065f);
+                onVis.transform.localEulerAngles = new Vector3(180f, 0f, 0f);
+                onVis.transform.localPosition = new Vector3(0f, 0.11f, 0f);
 
                 var offVis = new GameObject("BulbOFF");
                 offVis.transform.SetParent(bulb.transform, false);
-                if (BlenderAssetIntegrator.TryAttachByKey(offVis, "Prop_Bulb_Warm_OFF", Vector3.zero, new Vector3(180f, 0f, 0f), 0.11f, true, false) == null)
+                if (BlenderAssetIntegrator.TryAttachByKey(offVis, "Prop_Bulb_Warm_OFF", Vector3.zero, Vector3.zero, 0.11f, true, false) == null)
                     ProceduralMeshFactory.MakePrimitive("SphereOFF", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_BulbOff", new Color(0.72f, 0.75f, 0.78f), 0.08f, 0.15f, 0f), offVis.transform, Vector3.zero, Vector3.zero, Vector3.one * 0.065f);
+                offVis.transform.localEulerAngles = new Vector3(180f, 0f, 0f);
+                offVis.transform.localPosition = new Vector3(0f, 0.11f, 0f);
                 offVis.SetActive(false);
 
                 // Individual warm bulb point lights (NO single blown-out center light!)
@@ -651,12 +685,12 @@ namespace ChaiThela.EditorTools
                 {
                     var lg = new GameObject($"BulbLight_{i}");
                     lg.transform.SetParent(onVis.transform, false);
-                    lg.transform.localPosition = new Vector3(0f, -0.09f, 0f);
+                    lg.transform.localPosition = new Vector3(0f, 0.06f, 0f);
                     var light = lg.AddComponent<Light>();
                     light.type = LightType.Point;
                     light.color = GamePalette.WarmBulbGlow;
-                    light.range = 2.6f;
-                    light.intensity = 0.46f;
+                    light.range = 2.4f;
+                    light.intensity = 0.42f;
                     tc.StallLights.Add(light);
                 }
             }
