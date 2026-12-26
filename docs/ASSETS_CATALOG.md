@@ -214,3 +214,26 @@ Strictly follows `asset_scale_spec.py` conventions (1 BU = 1 m, Z-up, front `-Y`
 | **`LargeEquipment/`** | 9 | `Equip_Dishwasher_Small`, `Equip_Dishwasher_Medium`, `Equip_Dishwasher_Large`, `Shelter_Umbrella_Patio`, `Cosmetic_Raincover_Starter`, `Cosmetic_Raincover_Flagship`, `Module_Universal_SideWing`, `Prop_BannerStand_Ad`, `Equip_Heater_Space` |
 | **`VehiclesAndEvents/`** | 4 | `Vehicle_KachraGaadi`, `Vehicle_CargoCycle_Basket`, `Prop_DroppedWallet`, `Prop_Baraat_Umbrella` |
 | **`Characters/`** | 5 | `Char_Constable_NPC`, `Char_Corporate_Exec`, `Char_Vlogger_Guy`, `Char_Vlogger_Wife`, `Char_Chhotu_Helper` |
+
+
+---
+
+## Recreated Core Exclusive Game Assets (`40` QA-Passed `.fbx` Assets)
+
+> Recreated directly in **Blender 5.3.1** via `blender-asset-generator` and signed off **`PASS`** by `blender-asset-qa-checker` (Round 2) — leaving `RoadmapAssets/` and `Imported_SortThemPaws/` untouched.
+>
+> **Master `.blend`:** `Assets/_Game/Art/BlenderSource/core_assets_master.blend`
+> **Export Root:** `Assets/_Game/Art/BlenderExports/CoreAssets/` (Unity Y-up `.fbx`, bottom-center pivot `z = 0.0`, "Chai Dusk" Principled BSDF materials)
+
+### Studio Showcase Renders
+- Batch 1 — Starter *Chatai*, Basic *Thela* & Flagship Multi-Shelf *Thela*: `asset_previews/core_batch1_thelas.png`
+- Batch 2 — Cooking Vessels, Stove, LPG, Cups, Tools & 4 Filled Display Cases: `asset_previews/core_batch2_cooking.png`
+- Batch 3 — Furniture, Auto-Rickshaw, Delivery Scooter, Buildings, Neem Tree & Street Props: `asset_previews/core_batch3_world_vehicles.png`
+- Batch 4 — Base Stylized NPCs (Commuter M, Aunty F, Student M, Delivery Rider): `asset_previews/core_batch4_characters.png`
+
+| Category | Count | Assets |
+|---|---:|---|
+| **`CoreThelas/`** | 3 | `Thela_Chatai_Starter`, `Thela_Basic_Chai`, `Thela_Flagship_Advanced` |
+| **`CoreCooking/`** | 21 | `Vessel_Patila_Chai`, `Vessel_Kadhai_Iron`, `Vessel_PressureCooker`, `Vessel_Tawa_Pan`, `Stove_Commercial_3Burner`, `Prop_GasCylinder_LPG`, `Cup_Kulhad_Terracotta`, `Cup_CuttingGlass_Fluted`, `Cup_Paper_Disposable`, `Tool_TeaSpoon_Brass`, `Tool_MortarPestle_Brass`, `Tool_ServingTray_Brass`, `Tool_PhoolJhaadu_Broom`, `Tool_WaterPipe_Hose`, `Prop_IngredientDabba_Spice`, `Prop_MilkJug_Steel`, `Prop_WaterJug_Blue`, `Food_DisplayCase_Samosa`, `Food_DisplayCase_Poha`, `Food_DisplayCase_BreadPakoda`, `Food_DisplayCase_Jalebi` |
+| **`CoreFurnitureAndWorld/`** | 12 | `Furn_PlasticStool_Red`, `Furn_FoldingChair_Blue`, `Furn_WoodenTable_Small`, `Prop_Dustbin_Blue`, `Vehicle_AutoRickshaw`, `Vehicle_DeliveryScooter`, `Env_Building_CornerShop_A`, `Env_Building_CornerShop_B`, `Env_NeemTree`, `Env_StreetLamp`, `Env_BusStop_Shelter`, `Env_Crossroads_Signpost` |
+| **`CoreCharacters/`** | 4 | `Char_NPC_Commuter_M`, `Char_NPC_Aunty_F`, `Char_NPC_Student_M`, `Char_NPC_DeliveryRider` |
