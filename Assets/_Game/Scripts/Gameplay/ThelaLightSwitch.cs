@@ -33,6 +33,21 @@ namespace ChaiThela.Gameplay
             EconomyDomain.Instance?.RaiseToast(nextOn ? "Switching on evening bulbs..." : "Switching off bulbs...", GamePalette.UiBrass);
         }
 
+        private static void SetBulbChildState(Transform bulb, bool isOn)
+        {
+            var onObj = bulb.Find("BulbON");
+            var offObj = bulb.Find("BulbOFF");
+            if (onObj != null && offObj != null)
+            {
+                onObj.gameObject.SetActive(isOn);
+                offObj.gameObject.SetActive(!isOn);
+            }
+            else
+            {
+                bulb.gameObject.SetActive(isOn);
+            }
+        }
+
         private System.Collections.IEnumerator PopLightsSequential(bool turnOn)
         {
             if (turnOn)
@@ -41,10 +56,10 @@ namespace ChaiThela.Gameplay
                 if (Owner.SlotWarmBulbs != null)
                 {
                     int n = Owner.SlotWarmBulbs.transform.childCount;
-                    for (int i = 0; i < n; i++) Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(false);
+                    for (int i = 0; i < n; i++) SetBulbChildState(Owner.SlotWarmBulbs.transform.GetChild(i), false);
                     for (int i = 0; i < n; i++)
                     {
-                        Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(true);
+                        SetBulbChildState(Owner.SlotWarmBulbs.transform.GetChild(i), true);
                         ProceduralAudioBank.Instance?.PlayClink();
                         yield return new WaitForSeconds(0.08f);
                     }
@@ -58,7 +73,7 @@ namespace ChaiThela.Gameplay
                     int n = Owner.SlotWarmBulbs.transform.childCount;
                     for (int i = n - 1; i >= 0; i--)
                     {
-                        Owner.SlotWarmBulbs.transform.GetChild(i).gameObject.SetActive(false);
+                        SetBulbChildState(Owner.SlotWarmBulbs.transform.GetChild(i), false);
                         ProceduralAudioBank.Instance?.PlayClick();
                         yield return new WaitForSeconds(0.075f);
                     }

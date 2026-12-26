@@ -129,7 +129,7 @@ namespace ChaiThela.Gameplay
                 ncap.center = new Vector3(0, 0.86f, 0);
                 ncap.height = 1.72f;
                 ncap.radius = 0.34f;
-                npc.AddComponent<NpcHitReaction>();
+                var hitReact = npc.AddComponent<NpcHitReaction>();
                 int style = i % 3;
                 var visual = ProceduralMeshFactory.BuildStylizedNpc($"NPC_Style{style}", npc.transform,
                     skins[i % skins.Length], tops[i % tops.Length], bottoms[i % bottoms.Length], GamePalette.HairDark, style);
@@ -143,6 +143,7 @@ namespace ChaiThela.Gameplay
                     5 => "Char_VloggerGuy",
                     _ => "Char_VloggerWife"
                 };
+                if (walkerKey == "Char_Constable") hitReact.IsConstable = true;
                 if (BlenderAssetIntegrator.TryAttachByKey(npc, walkerKey, Vector3.zero, Vector3.zero, 1.68f, true, false) != null)
                 {
                     visual.SetActive(false);

@@ -631,13 +631,27 @@ namespace ChaiThela.EditorTools
             var glowMat = GamePalette.MakeToon("Mat_WarmBulb", GamePalette.WarmBulbGlow, 0.2f, 0.1f, 0f, GamePalette.WarmBulbGlow * 2.2f);
             for (int i = -4; i <= 4; i++)
             {
-                var bulb = ProceduralMeshFactory.MakePrimitive($"BulbF_{i}", PrimitiveType.Sphere, glowMat, go.transform, new Vector3(i * 0.22f, 2.08f, 0.56f), Vector3.zero, Vector3.one * 0.065f);
+                var bulb = new GameObject($"BulbF_{i}");
+                bulb.transform.SetParent(go.transform, false);
+                bulb.transform.localPosition = new Vector3(i * 0.22f, 2.08f, 0.56f);
+
+                var onVis = new GameObject("BulbON");
+                onVis.transform.SetParent(bulb.transform, false);
+                if (BlenderAssetIntegrator.TryAttachByKey(onVis, "Prop_Bulb_Warm_ON", Vector3.zero, new Vector3(180f, 0f, 0f), 0.11f, true, false) == null)
+                    ProceduralMeshFactory.MakePrimitive("SphereON", PrimitiveType.Sphere, glowMat, onVis.transform, Vector3.zero, Vector3.zero, Vector3.one * 0.065f);
+
+                var offVis = new GameObject("BulbOFF");
+                offVis.transform.SetParent(bulb.transform, false);
+                if (BlenderAssetIntegrator.TryAttachByKey(offVis, "Prop_Bulb_Warm_OFF", Vector3.zero, new Vector3(180f, 0f, 0f), 0.11f, true, false) == null)
+                    ProceduralMeshFactory.MakePrimitive("SphereOFF", PrimitiveType.Sphere, GamePalette.MakeToon("Mat_BulbOff", new Color(0.72f, 0.75f, 0.78f), 0.08f, 0.15f, 0f), offVis.transform, Vector3.zero, Vector3.zero, Vector3.one * 0.065f);
+                offVis.SetActive(false);
+
                 // Individual warm bulb point lights (NO single blown-out center light!)
                 if (i % 2 == 0)
                 {
                     var lg = new GameObject($"BulbLight_{i}");
-                    lg.transform.SetParent(bulb.transform, false);
-                    lg.transform.localPosition = new Vector3(0f, -0.12f, 0f);
+                    lg.transform.SetParent(onVis.transform, false);
+                    lg.transform.localPosition = new Vector3(0f, -0.09f, 0f);
                     var light = lg.AddComponent<Light>();
                     light.type = LightType.Point;
                     light.color = GamePalette.WarmBulbGlow;

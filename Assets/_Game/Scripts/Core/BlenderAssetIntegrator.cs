@@ -20,6 +20,13 @@ namespace ChaiThela.Core
         /// </summary>
         public static readonly Dictionary<string, string> AssetCatalog = new Dictionary<string, string>
         {
+            // Sprint 2 Props (blank Chalkboard, UsedGlass Crate, ON/OFF bulbs, Brass Bell, Ketli V2)
+            { "Prop_UsedGlass_Crate",     "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_UsedGlass_Crate.fbx" },
+            { "Prop_Bulb_Warm_ON",        "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_Bulb_Warm_ON.fbx" },
+            { "Prop_Bulb_Warm_OFF",       "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_Bulb_Warm_OFF.fbx" },
+            { "Prop_BrassBell_Counter",   "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_BrassBell_Counter.fbx" },
+            { "Prop_Ketli_Thermos_V2",    "Assets/_Game/Art/BlenderExports/Sprint2Props/Prop_Ketli_Thermos_V2.fbx" },
+
             // Street Life Surprise Pack (BlenderSource/street_life_pack_master.blend)
             { "Char_IndieDog_Standing",   "Assets/_Game/Art/BlenderExports/StreetLifePack/Char_IndieDog_Standing.fbx" },
             { "Env_StreetBench_Desi",     "Assets/_Game/Art/BlenderExports/StreetLifePack/Env_StreetBench_Desi.fbx" },

@@ -22,8 +22,14 @@ namespace ChaiThela.Sprint1
         {
             get
             {
-                if (RawNimbuCount > 0) return $"[E] Blend Nimbu Paani (+{ServingsPerBlend})";
-                if (NimbuPaaniServings > 0) return "[E] Serve Chilled Nimbu Paani";
+                var held = PlayerInteractor.Instance?.ActiveHeld;
+                var cup = held != null ? held.GetComponent<CupItem>() : null;
+                if (cup != null && !cup.IsFilled && NimbuPaaniServings > 0)
+                    return "[E] Fill Cup with Chilled Nimbu Paani";
+                if (RawNimbuCount > 0)
+                    return $"[E] Blend Nimbu Paani (+{ServingsPerBlend})";
+                if (NimbuPaaniServings > 0)
+                    return "Hold Empty Cup/Glass to Fill!";
                 return "Out of Raw Nimbu!";
             }
         }
@@ -32,18 +38,38 @@ namespace ChaiThela.Sprint1
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
+            var held = interactor != null ? interactor.ActiveHeld : null;
+            var cup = held != null ? held.GetComponent<CupItem>() : null;
+
+            // Fill held empty cup/glass with chilled Nimbu Paani!
+            if (cup != null && !cup.IsFilled)
+            {
+                if (NimbuPaaniServings <= 0)
+                {
+                    ProceduralAudioBank.Instance?.PlayBad();
+                    EconomyDomain.Instance?.RaiseToast("Blend raw nimbu first!", GamePalette.UiVermilion);
+                    return;
+                }
+                NimbuPaaniServings--;
+                var nimbuRecipe = new System.Collections.Generic.Dictionary<IngredientId, int> { { IngredientId.Water, 1 } };
+                cup.Fill(nimbuRecipe, BrewQuality.Good);
+                ProceduralAudioBank.Instance?.PlayPour();
+                Effects.FluidPourStream.PlayPour(transform.position + Vector3.up * 0.22f, cup.transform.position + Vector3.up * 0.08f, Effects.FluidPourStream.NimbuColor, 0.5f);
+                EconomyDomain.Instance?.RaiseToast($"Filled Nimbu Paani! ({NimbuPaaniServings} left)", GamePalette.ElaichiGreen);
+                return;
+            }
+
             if (RawNimbuCount > 0)
             {
                 BlendNimbu();
                 return;
             }
-            if (NimbuPaaniServings > 0)
-            {
-                ServeOne();
-                return;
-            }
+
             ProceduralAudioBank.Instance?.PlayBad();
-            EconomyDomain.Instance?.RaiseToast("No raw nimbu left! Restock lemons to blend cheaply.", GamePalette.UiVermilion);
+            if (NimbuPaaniServings > 0)
+                EconomyDomain.Instance?.RaiseToast("Hold an empty cup or glass to fill Nimbu Paani!", GamePalette.UiVermilion);
+            else
+                EconomyDomain.Instance?.RaiseToast("No raw nimbu left! Restock lemons to blend cheaply.", GamePalette.UiVermilion);
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor)

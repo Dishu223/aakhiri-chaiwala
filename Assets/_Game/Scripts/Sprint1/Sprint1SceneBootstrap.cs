@@ -96,6 +96,7 @@ namespace ChaiThela.Sprint1
                 new Vector3(0f, -0.05f, 0f), Vector3.zero, new Vector3(0.085f, 0.05f, 0.085f));
             bellGo.AddComponent<BoxCollider>().size = new Vector3(0.14f, 0.14f, 0.14f);
             bellGo.AddComponent<BrassBellInteract>();
+            BlenderAssetIntegrator.TryAttachByKey(bellGo, "Prop_BrassBell_Counter", Vector3.zero, Vector3.zero, 0.14f, true, true);
 
             // 4. Countertop Ketli Thermos (#12), Channi Strainer (#01), Gamchha (#13), Lighter (#14)
             var steelMat = GamePalette.MakeToon("Mat_S1Steel", GamePalette.Steel, 0.30f, 0.42f, 0.002f);
@@ -110,7 +111,7 @@ namespace ChaiThela.Sprint1
             ketli.GetComponent<BoxCollider>().center = new Vector3(0f, 0.15f, 0f);
             ketli.AddComponent<Rigidbody>().isKinematic = true;
             ketli.AddComponent<KetliThermos>();
-            BlenderAssetIntegrator.TryAttachByKey(ketli, "Ketli", Vector3.zero, Vector3.zero, 0.30f, true, true);
+            BlenderAssetIntegrator.TryAttachByKey(ketli, "Prop_Ketli_Thermos_V2", Vector3.zero, Vector3.zero, 0.28f, true, true);
 
             var channi = new GameObject("Tool_ChanniStrainer");
             if (parent != null) channi.transform.SetParent(parent, false);
@@ -182,6 +183,14 @@ namespace ChaiThela.Sprint1
             var dw = dwGo.AddComponent<DishwasherUnit>();
             dw.SetSize(DishwasherSize.Small);
             BlenderAssetIntegrator.TryAttachByKey(dwGo, "Dishwasher_Small", Vector3.zero, Vector3.zero, 0.78f, true, true);
+
+            // 5b. Used Glass Return Crate (customers drop dirty Cutting Glasses here for Dishwasher!)
+            var crateGo = new GameObject("Prop_UsedGlass_Crate");
+            crateGo.transform.position = basePos + new Vector3(1.62f, 0f, -0.35f);
+            crateGo.AddComponent<BoxCollider>().size = new Vector3(0.44f, 0.18f, 0.28f);
+            crateGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.09f, 0f);
+            crateGo.AddComponent<UsedGlassCrate>();
+            BlenderAssetIntegrator.TryAttachByKey(crateGo, "Prop_UsedGlass_Crate", Vector3.zero, Vector3.zero, 0.16f, true, true);
 
             // 6. Stray Indie Dog Companion (#18) near stall!
             var dogGo = new GameObject("StrayDog_Buddy");

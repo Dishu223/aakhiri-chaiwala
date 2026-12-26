@@ -212,10 +212,52 @@ namespace ChaiThela.Gameplay
             if (interactor != null)
                 interactor.ConsumeActiveHeld();
 
-            if (cup.Type == CupType.Paper && UnityEngine.Random.value < 0.42f)
+            StartCoroutine(SipAndReturnRoutine(cup.Type));
+        }
+
+        private System.Collections.IEnumerator SipAndReturnRoutine(CupType servedType)
+        {
+            // Stay and enjoy the chai for 5.5 seconds before returning glass/trash!
+            OnOrderClosed?.Invoke(this);
+            State = CustomerState.Leaving;
+            UI.SpeechBubble.Show(transform, "Ah, ekdum kadak!", 2.8f, 2.35f);
+
+            float sipTime = 5.5f;
+            float elapsed = 0f;
+            while (elapsed < sipTime)
             {
-                Vector3 dropPos = transform.position + new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), 0f, UnityEngine.Random.Range(-0.8f, 0.8f));
-                CleaningSystem.Instance?.SpawnLitter(dropPos);
+                elapsed += Time.deltaTime;
+                if (_visualRoot != null)
+                    _visualRoot.localEulerAngles = new Vector3(Mathf.Sin(elapsed * 2.2f) * 3.5f, 0f, 0f);
+                yield return null;
+            }
+            if (_visualRoot != null) _visualRoot.localEulerAngles = Vector3.zero;
+            ReleaseSeat();
+
+            // Walk to UsedGlassCrate (reusable glass) or Dustbin (disposable cup)
+            Vector3 dropGoal = Vector3.zero;
+            bool hasCrate = servedType == CupType.CuttingGlass && Sprint1.UsedGlassCrate.Instance != null;
+            var bin = FindAnyObjectByType<DustbinInteract>();
+
+            if (hasCrate)
+                dropGoal = Sprint1.UsedGlassCrate.Instance.transform.position;
+            else if (bin != null)
+                dropGoal = bin.transform.position;
+
+            if ((hasCrate || bin != null) && _agent != null && _agent.isOnNavMesh)
+            {
+                if (NavMesh.SamplePosition(dropGoal, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+                    _agent.SetDestination(hit.position);
+                float walkWait = 6.0f;
+                while (walkWait > 0f && _agent != null && _agent.isOnNavMesh && Vector3.Distance(transform.position, dropGoal) > 1.35f)
+                {
+                    walkWait -= Time.deltaTime;
+                    yield return null;
+                }
+                if (hasCrate && Sprint1.UsedGlassCrate.Instance != null)
+                    Sprint1.UsedGlassCrate.Instance.DepositDirtyGlass();
+                else if (servedType == CupType.Paper && UnityEngine.Random.value < 0.25f)
+                    CleaningSystem.Instance?.SpawnLitter(transform.position + Vector3.right * 0.4f);
             }
 
             LeaveStall();
