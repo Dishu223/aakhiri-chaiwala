@@ -189,3 +189,28 @@ Strictly follows `asset_scale_spec.py` conventions (1 BU = 1 m, Z-up, front `-Y`
 | **P2** | *Chhotu* Helper Character (rigged/swappable) | Character | Junior stall assistant NPC wearing `Prop_ChhotuApron_Hooked` |
 | **P3** | Painted *Horn OK Please* Delivery Tempo | Traffic | Hero background truck passing the chauraha intersection |
 | **P3** | Roadside Shrine / Banyan Tree *Chabutra* | Landmark | Warm storytelling corner with hanging bells and marigold petals |
+
+
+---
+
+## Live Blender Generated Roadmap Assets (`36` QA-Passed `.fbx` Assets)
+
+> Generated directly in **Blender 5.3.1** via `blender-asset-generator` and independently signed off **`PASS`** by `blender-asset-qa-checker` after a visual polish pass.
+>
+> **Master `.blend`:** `Assets/_Game/Art/BlenderSource/roadmap_assets_master.blend`
+> **Export Root:** `Assets/_Game/Art/BlenderExports/RoadmapAssets/` (Unity Y-up `.fbx`, bottom-center pivot `z = 0.0`, "Chai Dusk" Principled BSDF materials)
+
+### Studio Showcase Renders
+- Batch 1 — Tools, Appliances & Vessels: `asset_previews/qa_batch1_tools.png`
+- Batch 2 — Dishwashers, Shelters, Raincovers & Expansion: `asset_previews/qa_batch2_equipment.png`
+- Batch 3 — Vehicles & Event Props: `asset_previews/qa_batch3_vehicles_events.png`
+- Batch 4 — New Roadmap Characters: `asset_previews/qa_batch4_characters.png`
+
+### Asset Inventory (`36` Exported `.fbx` Files)
+
+| Category | Count | Assets |
+|---|---:|---|
+| **`ChaiTools/`** | 18 | `Tool_Channi_Strainer`, `Dish_BunMaska_Plate`, `Prop_ChutneyBottle_Mint`, `Prop_ChutneyBottle_Imli`, `Prop_Gamchha_Cloth`, `Prop_WaterPurifier_Tank`, `Prop_WaterBucket_Steel`, `Prop_Ketli_Thermos`, `Tool_Lighter_Matchbox`, `Tool_Lighter_Piezo`, `Tool_Lighter_BrassWindproof`, `Tool_Lighter_LongNozzle`, `Prop_SharbatBottle_Rose`, `Prop_NimbuPaani_Mixer`, `Prop_CashNoteJar`, `Prop_UPI_QRSoundbox`, `Prop_Agarbatti_Holder`, `Prop_DisplayCase_Empty` |
+| **`LargeEquipment/`** | 9 | `Equip_Dishwasher_Small`, `Equip_Dishwasher_Medium`, `Equip_Dishwasher_Large`, `Shelter_Umbrella_Patio`, `Cosmetic_Raincover_Starter`, `Cosmetic_Raincover_Flagship`, `Module_Universal_SideWing`, `Prop_BannerStand_Ad`, `Equip_Heater_Space` |
+| **`VehiclesAndEvents/`** | 4 | `Vehicle_KachraGaadi`, `Vehicle_CargoCycle_Basket`, `Prop_DroppedWallet`, `Prop_Baraat_Umbrella` |
+| **`Characters/`** | 5 | `Char_Constable_NPC`, `Char_Corporate_Exec`, `Char_Vlogger_Guy`, `Char_Vlogger_Wife`, `Char_Chhotu_Helper` |
