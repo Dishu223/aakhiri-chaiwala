@@ -62,7 +62,7 @@ namespace ChaiThela.Sprint1
             jarGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.10f, 0f);
             var jar = jarGo.AddComponent<CashNoteJar>();
             jar.NoteStackRoot = noteRoot;
-            BlenderAssetIntegrator.TryAttachByKey(jarGo, "CashNoteJar", Vector3.zero, Vector3.zero, 0.22f, true, false);
+            BlenderAssetIntegrator.TryAttachByKey(jarGo, "CashNoteJar", Vector3.zero, Vector3.zero, 0.22f, true, true);
 
             // 2. Mutable UPI QR Soundbox (#70)
             var qrGo = new GameObject("Prop_UPI_QRSoundbox");
@@ -81,7 +81,10 @@ namespace ChaiThela.Sprint1
             qrGo.GetComponent<BoxCollider>().center = new Vector3(0f, 0.09f, 0f);
             var qr = qrGo.AddComponent<UpiSoundbox>();
             qr.StatusLightRenderer = ledObj.GetComponent<Renderer>();
-            BlenderAssetIntegrator.TryAttachByKey(qrGo, "UPI_Soundbox", Vector3.zero, new Vector3(0f, 180f, 0f), 0.17f, true, false);
+            if (BlenderAssetIntegrator.TryAttachByKey(qrGo, "UPI_Soundbox", Vector3.zero, new Vector3(0f, 180f, 0f), 0.17f, true, true) != null)
+            {
+                if (qr.StatusLightRenderer != null) qr.StatusLightRenderer.enabled = true;
+            }
 
             // 3. Brass Stall Bell (#89)
             var bellGo = new GameObject("Prop_BrassBell");
@@ -201,7 +204,7 @@ namespace ChaiThela.Sprint1
             dogRest.position = basePos + new Vector3(-2.15f, 0f, 1.35f);
             dog.ThelaRestSpot = dogRest;
             dog.RoamOrigin = dogRest;
-            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Char_IndieDog_Standing", Vector3.zero, Vector3.zero, 0.56f, true, true);
+            BlenderAssetIntegrator.TryAttachByKey(dogGo, "Char_IndieDog_Standing", Vector3.zero, new Vector3(-90f, 0f, 0f), 0.56f, true, true);
 
             // 7. Chhotu Helper (#58 + #71) beside the stall!
             var chhotuGo = new GameObject("Chhotu_Helper");

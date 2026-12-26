@@ -324,7 +324,18 @@ namespace ChaiThela.Gameplay
                 {
                     if (_claimedSeat != null)
                         transform.position = new Vector3(_claimedSeat.transform.position.x, _claimedSeat.transform.position.y, _claimedSeat.transform.position.z);
-                    ApplyLegPose(true);
+                    bool isBlenderRig = _visualRoot.name == Core.BlenderAssetIntegrator.VisualContainerName
+                        || (_visualRoot.parent != null && _visualRoot.parent.name == Core.BlenderAssetIntegrator.VisualContainerName);
+                    if (isBlenderRig)
+                    {
+                        // Blender static character mesh: rest gently perched on seat edge without stretching missing bones
+                        _visualRoot.localPosition = new Vector3(0f, 0.0f, 0.24f);
+                        _visualRoot.localEulerAngles = Vector3.zero;
+                    }
+                    else
+                    {
+                        ApplyLegPose(true);
+                    }
                 }
                 else if (moving)
                 {

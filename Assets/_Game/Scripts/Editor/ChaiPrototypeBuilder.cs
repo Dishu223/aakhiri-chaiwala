@@ -254,7 +254,7 @@ namespace ChaiThela.EditorTools
             // Preserves all interactive props, stove, dabbe, cups, push handles, light switch & colliders!
             if (BlenderAssetIntegrator.TryAttachByKey(root, "Thela_Basic", Vector3.zero, Vector3.zero, 2.28f, true, false) != null)
             {
-                string[] hideParts = { "CabinetBody", "FrontPanel", "LowerTrim", "SteelDeck", "LowerShelf", "Wheel_FL", "Wheel_FR", "Wheel_BL", "Wheel_BR", "FramePole_0", "FramePole_1", "FramePole_2", "FramePole_3", "Cosmetic_Awning_Striped", "Cosmetic_Signboard_Top" };
+                string[] hideParts = { "CabinetBody", "FrontPanel", "LowerTrim", "SteelDeck", "LowerShelf", "Wheel_FL", "Wheel_FR", "Wheel_BL", "Wheel_BR", "FramePole_0", "FramePole_1", "FramePole_2", "FramePole_3", "Cosmetic_Awning_Striped", "Cosmetic_Signboard" };
                 for (int i = 0; i < hideParts.Length; i++)
                 {
                     var t = root.transform.Find(hideParts[i]);

@@ -105,6 +105,8 @@ namespace ChaiThela.Gameplay
             // Take crushed spice with Spoon OR into free hand!
             if (held != null && held.Kind == ToolKind.Spoon)
             {
+                if (held.HasLoadedScoop && held.LoadedSpice != LoadedSpice)
+                    EconomyDomain.Instance?.AddStock(held.LoadedSpice, 1);
                 held.LoadedSpice = LoadedSpice;
                 held.HasLoadedScoop = true;
                 held.RefreshScoopVisual();

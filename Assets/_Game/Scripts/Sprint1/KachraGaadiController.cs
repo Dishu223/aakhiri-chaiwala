@@ -18,9 +18,9 @@ namespace ChaiThela.Sprint1
         public const int SwachhBonusINR = 25;
 
         [Header("Route Settings")]
-        [SerializeField] private Vector3 startPoint = new Vector3(-28f, 0.0f, -7.5f);
+        [SerializeField] private Vector3 startPoint = new Vector3(-28f, 0.0f, -3.5f);
         [SerializeField] private Vector3 stallStopXRef = Vector3.zero;
-        [SerializeField] private Vector3 endPoint = new Vector3(28f, 0.0f, -7.5f);
+        [SerializeField] private Vector3 endPoint = new Vector3(28f, 0.0f, -3.5f);
         [SerializeField] private float driveSpeed = 7.5f;
         [SerializeField] private float triggerHour = 7.0f;
 
@@ -32,7 +32,8 @@ namespace ChaiThela.Sprint1
 
         private void Awake()
         {
-            if (GetComponentInChildren<Renderer>() == null)
+            if (Core.BlenderAssetIntegrator.TryAttachByKey(gameObject, "KachraGaadi", Vector3.zero, Vector3.zero, 2.1f, true, true) == null
+                && GetComponentInChildren<Renderer>() == null)
                 BuildFallbackVanVisual();
             gameObject.SetActive(true);
             transform.position = startPoint;

@@ -553,6 +553,8 @@ namespace ChaiThela.Gameplay
             {
                 var mf = mfs[i];
                 if (mf.sharedMesh == null) continue;
+                var srcMr = mf.GetComponent<MeshRenderer>();
+                if (srcMr == null || !srcMr.enabled) continue;
                 var part = new GameObject($"GP_{i}");
                 part.transform.SetParent(_ghostRoot.transform, false);
                 Vector3 localPos = item.transform.InverseTransformPoint(mf.transform.position);
