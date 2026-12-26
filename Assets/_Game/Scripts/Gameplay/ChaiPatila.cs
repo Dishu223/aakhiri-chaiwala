@@ -130,15 +130,21 @@ namespace ChaiThela.Gameplay
 
             if (held != null && held.Kind == ToolKind.WaterJug)
             {
-                TryAddIngredient(IngredientId.Water);
-                ProceduralAudioBank.Instance?.PlayPour();
+                if (TryAddIngredient(IngredientId.Water))
+                {
+                    ProceduralAudioBank.Instance?.PlayPour();
+                    Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, Effects.FluidPourStream.WaterColor, 0.55f);
+                }
                 return;
             }
 
             if (held != null && held.Kind == ToolKind.MilkJug)
             {
                 if (TryAddIngredient(IngredientId.Milk))
+                {
                     ProceduralAudioBank.Instance?.PlayPour();
+                    Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, Effects.FluidPourStream.MilkColor, 0.55f);
+                }
                 return;
             }
 
@@ -168,6 +174,8 @@ namespace ChaiThela.Gameplay
                         }
                         ServingsRemaining--;
                         ProceduralAudioBank.Instance?.PlayPour();
+                        Effects.FluidPourStream.PlayPour(transform.position + Vector3.up * 0.14f, cup.transform.position + Vector3.up * 0.07f,
+                            FinalQuality == BrewQuality.Perfect ? Effects.FluidPourStream.KadakChaiColor : Effects.FluidPourStream.ChaiColor, 0.6f);
                         EconomyDomain.Instance?.RaiseToast($"Poured {FinalQuality} Chai ({ServingsRemaining} left)", GamePalette.UiBrass);
                         if (ServingsRemaining <= 0)
                             ResetPatila();
@@ -443,10 +451,15 @@ namespace ChaiThela.Gameplay
                 else
                 {
                     LiquidDisc.gameObject.SetActive(true);
-                    float y = Mathf.Lerp(0.03f, 0.12f, Mathf.Max(0.2f, countNorm));
+                    float y = Mathf.Lerp(0.065f, 0.135f, Mathf.Max(0.2f, countNorm));
                     if (IsBrewComplete)
-                        y = Mathf.Lerp(0.035f, 0.115f, Mathf.Clamp01(ServingsRemaining / 4f));
-                    LiquidDisc.localPosition = new Vector3(0f, y, 0f);
+                        y = Mathf.Lerp(0.065f, 0.132f, Mathf.Clamp01(ServingsRemaining / 4f));
+                    // Center cleanly inside Blender Vessel_Patila_Chai.fbx bowl (slight -X offset accounts for side handle)
+                    bool hasBlenderModel = vis != null;
+                    float cx = hasBlenderModel ? -0.028f : 0f;
+                    float dia = hasBlenderModel ? 0.195f : 0.225f;
+                    LiquidDisc.localPosition = new Vector3(cx, y, 0f);
+                    LiquidDisc.localScale = new Vector3(dia, 0.008f, dia);
                 }
             }
 

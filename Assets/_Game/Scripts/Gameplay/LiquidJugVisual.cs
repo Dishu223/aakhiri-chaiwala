@@ -30,6 +30,12 @@ namespace ChaiThela.Gameplay
         public void Refresh()
         {
             if (LiquidTop == null || EconomyDomain.Instance == null) return;
+            // Blender FBX jugs (closed blue camper & sculpted ceramic/steel milk jug) don't need the old primitive disc!
+            if (transform.Find(Core.BlenderAssetIntegrator.VisualContainerName) != null)
+            {
+                LiquidTop.gameObject.SetActive(false);
+                return;
+            }
             if (Ingredient == IngredientId.Water)
             {
                 LiquidTop.gameObject.SetActive(true);
