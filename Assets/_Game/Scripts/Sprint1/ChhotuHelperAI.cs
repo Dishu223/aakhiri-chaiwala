@@ -53,6 +53,28 @@ namespace ChaiThela.Sprint1
         public string ActiveBulkOrderLabel { get; private set; }
         public int ActiveBulkOrderPayoutINR { get; private set; }
         public float BulkOrderProgress01 => HasBulkOrder ? Mathf.Clamp01(1f - _bulkTimer / Mathf.Max(0.1f, _bulkDuration)) : 0f;
+        public float TaskSecondsRemaining => Mathf.Max(0f, _taskTimer);
+        public float TaskIntervalSeconds => Mathf.Max(0.1f, taskIntervalSeconds);
+        public float TaskProgress01 => Mathf.Clamp01(1f - _taskTimer / Mathf.Max(0.1f, taskIntervalSeconds));
+        public string ActiveOrderSummary
+        {
+            get
+            {
+                if (HasBulkOrder) return $"{ActiveBulkOrderLabel} (Bulk · ₹{ActiveBulkOrderPayoutINR})";
+                if (currentRole != ChhotuRole.Pourer) return $"{currentRole} duty around stall";
+                var sp = AmbientNpcSpawner.Instance;
+                if (sp != null)
+                {
+                    for (int i = 0; i < sp.ActiveCustomers.Count; i++)
+                    {
+                        var c = sp.ActiveCustomers[i];
+                        if (c != null && c.State == CustomerState.WaitingOrder && c.Order != null)
+                            return $"{c.Order.CustomerName} · {c.Order.GetCompactTags()} (₹{c.Order.BasePriceINR})";
+                    }
+                }
+                return "Waiting for next customer...";
+            }
+        }
 
         private float _taskTimer;
         private float _bulkTimer;

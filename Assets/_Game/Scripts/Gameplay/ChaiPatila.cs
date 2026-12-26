@@ -451,14 +451,12 @@ namespace ChaiThela.Gameplay
                 else
                 {
                     LiquidDisc.gameObject.SetActive(true);
-                    float y = Mathf.Lerp(0.065f, 0.135f, Mathf.Max(0.2f, countNorm));
+                    float y = Mathf.Lerp(0.032f, 0.108f, Mathf.Max(0.2f, countNorm));
                     if (IsBrewComplete)
-                        y = Mathf.Lerp(0.065f, 0.132f, Mathf.Clamp01(ServingsRemaining / 4f));
-                    // Center cleanly inside Blender Vessel_Patila_Chai.fbx bowl (slight -X offset accounts for side handle)
-                    bool hasBlenderModel = vis != null;
-                    float cx = hasBlenderModel ? -0.028f : 0f;
-                    float dia = hasBlenderModel ? 0.195f : 0.225f;
-                    LiquidDisc.localPosition = new Vector3(cx, y, 0f);
+                        y = Mathf.Lerp(0.032f, 0.106f, Mathf.Clamp01(ServingsRemaining / 4f));
+                    // Vessel_Patila_Chai.fbx is now 100% empty & bowl-centered at (0,0,0)!
+                    float dia = vis != null ? 0.198f : 0.225f;
+                    LiquidDisc.localPosition = new Vector3(0f, y, 0f);
                     LiquidDisc.localScale = new Vector3(dia, 0.008f, dia);
                 }
             }

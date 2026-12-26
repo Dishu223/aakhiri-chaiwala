@@ -578,7 +578,10 @@ namespace ChaiThela.Gameplay
                 var gmf = part.AddComponent<MeshFilter>();
                 gmf.sharedMesh = mf.sharedMesh;
                 var gmr = part.AddComponent<MeshRenderer>();
-                gmr.sharedMaterial = _ghostMatValid;
+                int subCount = Mathf.Max(1, mf.sharedMesh.subMeshCount);
+                var ghostMats = new Material[subCount];
+                for (int s = 0; s < subCount; s++) ghostMats[s] = _ghostMatValid;
+                gmr.sharedMaterials = ghostMats;
                 gmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _ghostRenderers.Add(gmr);
 
@@ -644,8 +647,7 @@ namespace ChaiThela.Gameplay
                 _ghostRoot.SetActive(true);
                 _hasValidPlacement = true;
                 _placementBlocked = false;
-                for (int i = 0; i < _ghostRenderers.Count; i++)
-                    if (_ghostRenderers[i] != null) _ghostRenderers[i].sharedMaterial = _ghostMatValid;
+                SetGhostMaterial(_ghostMatValid);
                 return;
             }
 
@@ -671,9 +673,7 @@ namespace ChaiThela.Gameplay
                 break;
             }
             _placementBlocked = blocked;
-            var mat = blocked ? _ghostMatBlocked : _ghostMatValid;
-            for (int i = 0; i < _ghostRenderers.Count; i++)
-                if (_ghostRenderers[i] != null) _ghostRenderers[i].sharedMaterial = mat;
+            SetGhostMaterial(blocked ? _ghostMatBlocked : _ghostMatValid);
         }
 
         private Vector3 GetItemHalfExtents(GrabbableItem item)
@@ -688,6 +688,19 @@ namespace ChaiThela.Gameplay
             if (cust == AimedCustomer) return;
             AimedCustomer = cust;
             OnAimedCustomerChanged?.Invoke(cust);
+        }
+
+        private void SetGhostMaterial(Material mat)
+        {
+            for (int i = 0; i < _ghostRenderers.Count; i++)
+            {
+                var r = _ghostRenderers[i];
+                if (r == null) continue;
+                int count = Mathf.Max(1, r.sharedMaterials.Length);
+                var arr = new Material[count];
+                for (int s = 0; s < count; s++) arr[s] = mat;
+                r.sharedMaterials = arr;
+            }
         }
 
         private static bool IsThelaCookingTarget(IInteractable target)

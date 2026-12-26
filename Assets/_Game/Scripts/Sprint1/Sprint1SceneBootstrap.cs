@@ -28,6 +28,8 @@ namespace ChaiThela.Sprint1
                 new GameObject("DynamicPricingDomain").AddComponent<DynamicPricingDomain>();
             if (ThermalHisabUI.Instance == null)
                 new GameObject("ThermalHisabUI").AddComponent<ThermalHisabUI>();
+            if (ChhotuStatusUI.Instance == null)
+                new GameObject("ChhotuStatusUI").AddComponent<ChhotuStatusUI>();
 
             // Daily morning Kachra Gaadi waste truck (#41)
             if (Object.FindAnyObjectByType<KachraGaadiController>() == null)
