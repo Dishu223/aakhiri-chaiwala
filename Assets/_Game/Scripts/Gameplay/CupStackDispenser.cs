@@ -30,7 +30,9 @@ namespace ChaiThela.Gameplay
             Color col = Type == CupType.Kulhad ? GamePalette.TerracottaCup
                       : Type == CupType.CuttingGlass ? GamePalette.GlassTint
                       : GamePalette.UiParchment;
-            _cupMat = GamePalette.MakeToon($"Mat_Disp_{Type}", col, 0.25f, Type == CupType.CuttingGlass ? 0.45f : 0.08f, 0.0025f);
+            _cupMat = Type == CupType.CuttingGlass
+                ? CupItem.GetOrCreateSharedClearGlassMaterial()
+                : GamePalette.MakeToon($"Mat_Disp_{Type}", col, 0.25f, 0.08f, 0.0025f);
         }
 
         private void Start()
@@ -67,9 +69,7 @@ namespace ChaiThela.Gameplay
 
             int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetCupStock(Type) : 0;
             int visCount = Mathf.Clamp(stock, 0, MaxVisibleStack);
-            string fbxKey = Type == CupType.Kulhad ? "Cup_Kulhad"
-                          : Type == CupType.CuttingGlass ? "Cup_CuttingGlass"
-                          : "Cup_Paper";
+            string fbxKey = GetCatalogKey(Type);
             for (int i = 0; i < visCount; i++)
             {
                 var slot = new GameObject($"Stack_{i}");
@@ -245,22 +245,37 @@ namespace ChaiThela.Gameplay
             EconomyDomain.Instance?.RaiseToast($"Picked {take} {Type} cup{(take > 1 ? "s" : "")}", GamePalette.UiSage);
         }
 
+        private static string GetCatalogKey(CupType type)
+        {
+            return type == CupType.Kulhad ? "Cup_Kulhad"
+                 : type == CupType.CuttingGlass ? "Cup_CuttingGlass"
+                 : "Cup_Paper";
+        }
+
         public static CupItem SpawnSingleCup(CupType type)
         {
+            string fbxKey = GetCatalogKey(type);
             var cupGo = new GameObject($"Cup_{type}");
-            cupGo.AddComponent<BlenderAssetSlot>().AssetName = type == CupType.Kulhad ? "Cup_Kulhad"
-                           : type == CupType.CuttingGlass ? "Cup_CuttingGlass"
-                           : "Cup_Paper";
+            cupGo.AddComponent<BlenderAssetSlot>().AssetName = fbxKey;
 
-            Mesh mesh = type == CupType.Kulhad ? ProceduralMeshFactory.CreateKulhadMesh()
-                      : type == CupType.CuttingGlass ? ProceduralMeshFactory.CreateCuttingGlassMesh()
-                      : ProceduralMeshFactory.CreatePaperCupMesh();
-            Color col = type == CupType.Kulhad ? GamePalette.TerracottaCup
-                      : type == CupType.CuttingGlass ? GamePalette.GlassTint
-                      : GamePalette.UiParchment;
+            // Attach the EXACT same Blender FBX asset used by RefreshVisualStock() so single cups match the stack 1-for-1
+            bool attachedFbx = BlenderAssetIntegrator.TryAttachByKey(
+                cupGo, fbxKey, Vector3.zero, Vector3.zero, 0.09f, true, false) != null;
 
-            var cupMat = GamePalette.MakeToon($"Mat_{type}Cup", col, 0.25f, type == CupType.CuttingGlass ? 0.45f : 0.08f, 0.0028f);
-            ProceduralMeshFactory.MakePart("CupMesh", mesh, cupMat, cupGo.transform, Vector3.zero, Vector3.zero, Vector3.one);
+            if (!attachedFbx)
+            {
+                Mesh mesh = type == CupType.Kulhad ? ProceduralMeshFactory.CreateKulhadMesh()
+                          : type == CupType.CuttingGlass ? ProceduralMeshFactory.CreateCuttingGlassMesh()
+                          : ProceduralMeshFactory.CreatePaperCupMesh();
+                Color col = type == CupType.Kulhad ? GamePalette.TerracottaCup
+                          : type == CupType.CuttingGlass ? GamePalette.GlassTint
+                          : GamePalette.UiParchment;
+
+                Material cupMat = type == CupType.CuttingGlass
+                    ? CupItem.GetOrCreateSharedClearGlassMaterial()
+                    : GamePalette.MakeToon($"Mat_{type}Cup", col, 0.25f, 0.08f, 0.0028f);
+                ProceduralMeshFactory.MakePart("CupMesh", mesh, cupMat, cupGo.transform, Vector3.zero, Vector3.zero, Vector3.one);
+            }
 
             var liq = ProceduralMeshFactory.MakePrimitive("ChaiLiquid", PrimitiveType.Cylinder,
                 GamePalette.MakeToon("Mat_CupLiquid", GamePalette.ChaiBrew, 0.1f, 0.25f, 0f),
@@ -280,6 +295,8 @@ namespace ChaiThela.Gameplay
             cupItem.LiquidFillVisual = liq;
             cupItem.HeldLocalPos = new Vector3(0.28f, -0.22f, 0.48f);
             cupItem.HeldLocalRot = Vector3.zero;
+            if (type == CupType.CuttingGlass)
+                cupItem.ApplyClearGlassLook();
             return cupItem;
         }
     }

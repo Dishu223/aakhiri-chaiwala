@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using ChaiThela.Core;
 using ChaiThela.Domain;
 using ChaiThela.Audio;
@@ -10,10 +11,11 @@ using ChaiThela.Sprint1;
 namespace ChaiThela.Gameplay
 {
     /// <summary>
-    /// Full-step chai kettle/patila cooking state machine:
-    /// Pour Water/Milk (with hollow-jug zero-overflow math!) -> Add Chai Patti, Sugar, Adrak/Elaichi/Kali Mirch/Gud ->
-    /// Ignite Gas -> Stop Genshin-style Timing Needle -> Fill Cups (or strain through Channi for bonus!).
-    /// Preserves mid-brew pickup pause/resume and Unity 6.5 compatibility.
+    /// Full-step chai kettle/patila cooking state machine (Step 2.24):
+    /// - Scalable Cup-based volume system (1 Base Cup = 150 ml; Patila capacity = 5.0 cups = 750 ml).
+    /// - [E] tap fills exactly 1.0 cup (zero-overflow math); hold [LMB] continuously pours 1.25 cups/sec!
+    /// - Animated 4x4 SmokePuff flipbook steam particles.
+    /// - Preserves mid-brew pickup pause/resume, 10s boil-over grace timer, and Unity 6.5 compatibility.
     /// </summary>
     public class ChaiPatila : MonoBehaviour, IInteractable
     {
@@ -25,19 +27,26 @@ namespace ChaiThela.Gameplay
         public GasKnob LinkedGasKnob;
 
         public float BoilTimeSeconds = 30.0f;
-        public float BoilOverGraceSeconds = 12.0f;
-        public float PatilaCapacityMl = 1000f;
+        public float BoilOverGraceSeconds = 10.0f;
+        public float PatilaCapacityCups = ChaiVolumeUnits.PatilaCapacityCups;
 
+        public float PatilaCapacityMl => ChaiVolumeUnits.CupsToMl(PatilaCapacityCups);
         public bool IsHeating { get; private set; }
-        public float BrewProgress { get; private set; } // 0..1
+        public float BrewProgress { get; private set; }
         public bool IsReadyForNeedle { get; private set; }
         public bool IsBrewComplete { get; private set; }
         public BrewQuality FinalQuality { get; private set; } = BrewQuality.None;
         public int ServingsRemaining { get; private set; }
-        public float CurrentVolumeMl => Mathf.Min(PatilaCapacityMl, GetLiquidCount() * 200f);
-        public float RemainingCapacityMl => Mathf.Max(0f, PatilaCapacityMl - CurrentVolumeMl);
+
+        public float CurrentVolumeCups => Mathf.Min(PatilaCapacityCups, _liquidCups);
+        public float RemainingCapacityCups => Mathf.Max(0f, PatilaCapacityCups - CurrentVolumeCups);
+        public float CurrentVolumeMl => ChaiVolumeUnits.CupsToMl(CurrentVolumeCups);
+        public float RemainingCapacityMl => ChaiVolumeUnits.CupsToMl(RemainingCapacityCups);
 
         private readonly Dictionary<IngredientId, int> _added = new Dictionary<IngredientId, int>();
+        private float _liquidCups;
+        private float _holdPourAccumCups;
+        private float _holdPourFxCooldown;
         private float _boilOverTimer;
         private bool _hasBoiledOver;
         private GrabbableItem _grabbable;
@@ -48,13 +57,10 @@ namespace ChaiThela.Gameplay
         private ParticleSystem _bubblePS;
         private ParticleSystem _autoSteamPS;
         private Material _bubbleMat;
-        private Material _steamMat;
-        private Texture2D _steamTex;
 
         public Dictionary<IngredientId, int> AddedIngredients => _added;
 
         public event Action<ChaiPatila> OnPatilaChanged;
-        /// <summary>Fired whenever chai is poured into a cup: (patila, cup, wasStrained).</summary>
         public static event Action<ChaiPatila, CupItem, bool> OnChaiPoured;
 
         private void Awake()
@@ -72,8 +78,6 @@ namespace ChaiThela.Gameplay
                 ProceduralAudioBank.Instance?.SetBoiling(false, 0f);
             }
             if (_bubbleMat != null) Destroy(_bubbleMat);
-            if (_steamMat != null) Destroy(_steamMat);
-            if (_steamTex != null) Destroy(_steamTex);
         }
 
         public string PromptTitle
@@ -85,10 +89,10 @@ namespace ChaiThela.Gameplay
                 if (IsReadyForNeedle)
                     return "Chai at Peak Heat!";
                 int total = GetTotalIngredientCount();
-                if (total == 0) return "Empty Patila";
-                if (IsHeating) return $"Brewing... {Mathf.RoundToInt(BrewProgress * 100f)}%";
+                if (total == 0 && _liquidCups < 0.02f) return $"Empty Patila (0 / {ChaiVolumeUnits.FormatCups(PatilaCapacityCups)})";
+                if (IsHeating) return $"Brewing... {Mathf.RoundToInt(BrewProgress * 100f)}% ({ChaiVolumeUnits.FormatCups(CurrentVolumeCups)})";
                 if (BrewProgress > 0.01f) return $"Patila · Paused ({Mathf.RoundToInt(BrewProgress * 100f)}%)";
-                return $"Patila ({GetSummary()})";
+                return $"Patila ({GetSummary()} · {CurrentVolumeCups:F1}/{PatilaCapacityCups:F0} cups)";
             }
         }
 
@@ -104,9 +108,9 @@ namespace ChaiThela.Gameplay
                 if (held != null && held.Kind == ToolKind.CrushedSpice)
                     return $"[E] Drop Crushed {held.LoadedSpice}";
                 if (held != null && held.Kind == ToolKind.WaterJug)
-                    return "[E] Pour Water";
+                    return RemainingCapacityCups > 0.05f ? "[E] +1 Cup Water  ·  Hold [LMB] Pour" : "Patila Full (5 cups)";
                 if (held != null && held.Kind == ToolKind.MilkJug)
-                    return "[E] Pour Milk";
+                    return RemainingCapacityCups > 0.05f ? "[E] +1 Cup Milk  ·  Hold [LMB] Pour" : "Patila Full (5 cups)";
                 if (held != null && held.Kind == ToolKind.Cup)
                 {
                     var cup = held.GetComponent<CupItem>();
@@ -116,7 +120,7 @@ namespace ChaiThela.Gameplay
                     {
                         if (cup.IsPlainLiquid && !IsBrewComplete)
                             return $"[E] Pour {cup.LiquidIngredient} into Patila";
-                        if (!cup.IsPlainLiquid && (GetTotalIngredientCount() == 0 || (IsBrewComplete && ServingsRemaining < 6)))
+                        if (!cup.IsPlainLiquid && (GetTotalIngredientCount() == 0 || (IsBrewComplete && ServingsRemaining < Mathf.RoundToInt(PatilaCapacityCups))))
                             return "[E] Pour Chai Back into Patila";
                     }
                 }
@@ -156,39 +160,11 @@ namespace ChaiThela.Gameplay
                 return;
             }
 
-            if (held != null && held.Kind == ToolKind.WaterJug)
+            if (held != null && (held.Kind == ToolKind.WaterJug || held.Kind == ToolKind.MilkJug))
             {
-                var jug = held.GetComponent<LiquidJugVisual>();
-                if (jug != null)
-                {
-                    if (!jug.TryPour(jug.DefaultPourStepMl, RemainingCapacityMl, out float poured))
-                        return;
-                    if (poured <= 0.01f) return;
-                }
-                if (TryAddIngredient(IngredientId.Water))
-                {
-                    ProceduralAudioBank.Instance?.PlayPour();
-                    Effects.ProceduralAnimDirector.PlayLiquidPourOverTarget(held.transform, transform, 1.05f);
-                    Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, Effects.FluidPourStream.WaterColor, 0.55f);
-                }
-                return;
-            }
-
-            if (held != null && held.Kind == ToolKind.MilkJug)
-            {
-                var jug = held.GetComponent<LiquidJugVisual>();
-                if (jug != null)
-                {
-                    if (!jug.TryPour(jug.DefaultPourStepMl, RemainingCapacityMl, out float poured))
-                        return;
-                    if (poured <= 0.01f) return;
-                }
-                if (TryAddIngredient(IngredientId.Milk))
-                {
-                    ProceduralAudioBank.Instance?.PlayPour();
-                    Effects.ProceduralAnimDirector.PlayLiquidPourOverTarget(held.transform, transform, 1.05f);
-                    Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, Effects.FluidPourStream.MilkColor, 0.55f);
-                }
+                IngredientId liqId = held.Kind == ToolKind.MilkJug ? IngredientId.Milk : IngredientId.Water;
+                Color streamCol = liqId == IngredientId.Milk ? Effects.FluidPourStream.MilkColor : Effects.FluidPourStream.WaterColor;
+                TryPourFromJug(held, liqId, ChaiVolumeUnits.TapPourAmountCups, streamCol, playAnim: true, isContinuousHold: false);
                 return;
             }
 
@@ -218,6 +194,7 @@ namespace ChaiThela.Gameplay
                             OnChaiPoured?.Invoke(this, cup, false);
                         }
                         ServingsRemaining--;
+                        _liquidCups = Mathf.Max(0f, ServingsRemaining);
                         _grabbable?.ApplyResidue(0.20f);
                         ProceduralAudioBank.Instance?.PlayPour();
                         Effects.ProceduralAnimDirector.PlayPatilaPourOverCup(transform, cup != null ? cup.transform : null, 1.35f);
@@ -259,9 +236,102 @@ namespace ChaiThela.Gameplay
             }
         }
 
+        private bool TryPourFromJug(GrabbableItem held, IngredientId liqId, float requestedCups, Color streamCol, bool playAnim, bool isContinuousHold)
+        {
+            if (IsBrewComplete)
+            {
+                if (!isContinuousHold)
+                    EconomyDomain.Instance?.RaiseToast("Pour remaining chai or rinse [RMB] first.", GamePalette.UiVermilion);
+                return false;
+            }
+
+            float targetHeadroomCups = RemainingCapacityCups;
+            if (targetHeadroomCups <= 0.01f)
+            {
+                if (!isContinuousHold)
+                    EconomyDomain.Instance?.RaiseToast($"Patila is full ({ChaiVolumeUnits.FormatCups(PatilaCapacityCups)})!", GamePalette.UiBrass);
+                return false;
+            }
+
+            float actualCups = Mathf.Min(requestedCups, targetHeadroomCups);
+
+            // Check & deduct stock BEFORE draining the jug so zero liquid is lost if stock runs out
+            int chargeCount = 0;
+            bool needFirstHoldCharge = false;
+            if (!isContinuousHold)
+            {
+                chargeCount = 1;
+            }
+            else
+            {
+                if (!_added.ContainsKey(liqId))
+                {
+                    chargeCount = 1;
+                    needFirstHoldCharge = true;
+                }
+                else if (_holdPourAccumCups + actualCups >= 1.0f)
+                {
+                    chargeCount = Mathf.FloorToInt(_holdPourAccumCups + actualCups);
+                }
+            }
+
+            if (chargeCount > 0 && EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(liqId, chargeCount))
+                return false;
+
+            var jug = held.GetComponent<LiquidJugVisual>();
+            if (jug != null)
+            {
+                float reqMl = ChaiVolumeUnits.CupsToMl(actualCups);
+                float roomMl = ChaiVolumeUnits.CupsToMl(targetHeadroomCups);
+                if (!jug.TryPour(reqMl, roomMl, out float pouredMl) || pouredMl <= 0.05f)
+                    return false;
+                actualCups = ChaiVolumeUnits.MlToCups(pouredMl);
+            }
+
+            if (!isContinuousHold)
+            {
+                int cur = _added.TryGetValue(liqId, out int v) ? v : 0;
+                _added[liqId] = cur + Mathf.Max(1, Mathf.RoundToInt(actualCups));
+                EconomyDomain.Instance?.RaiseToast($"+{ChaiVolumeUnits.FormatCups(actualCups)} {liqId} ({CurrentVolumeCups + actualCups:F1}/{PatilaCapacityCups:F0})", GamePalette.UiSage);
+            }
+            else
+            {
+                _holdPourAccumCups += actualCups;
+                if (needFirstHoldCharge)
+                {
+                    _added[liqId] = 1;
+                    _holdPourAccumCups -= 1.0f;
+                }
+                else if (chargeCount > 0)
+                {
+                    _holdPourAccumCups -= chargeCount;
+                    _added[liqId] = _added[liqId] + chargeCount;
+                }
+            }
+
+            _liquidCups = Mathf.Min(PatilaCapacityCups, _liquidCups + actualCups);
+
+            if (playAnim)
+            {
+                ProceduralAudioBank.Instance?.PlayPour();
+                Effects.ProceduralAnimDirector.PlayLiquidPourOverTarget(held.transform, transform, 1.05f);
+                Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, streamCol, 0.55f);
+            }
+            else if (_holdPourFxCooldown <= 0f)
+            {
+                _holdPourFxCooldown = 0.22f;
+                ProceduralAudioBank.Instance?.PlayPour();
+                Effects.FluidPourStream.PlayPour(held.transform.position + Vector3.up * 0.08f, transform.position + Vector3.up * 0.12f, streamCol, 0.26f);
+            }
+
+            UpdateVisuals();
+            OnPatilaChanged?.Invoke(this);
+            return true;
+        }
+
         public void OnSecondaryInteract(PlayerInteractor interactor)
         {
-            if (GetTotalIngredientCount() > 0 || IsBrewComplete)
+            if (GetTotalIngredientCount() > 0 || _liquidCups > 0.01f || IsBrewComplete)
             {
                 if (PrototypeUIController.Instance != null)
                 {
@@ -276,6 +346,7 @@ namespace ChaiThela.Gameplay
         {
             if (count <= 0) return;
             ServingsRemaining = Mathf.Max(0, ServingsRemaining - count);
+            _liquidCups = Mathf.Max(0f, ServingsRemaining);
             if (ServingsRemaining <= 0) ResetPatila();
             else { UpdateVisuals(); OnPatilaChanged?.Invoke(this); }
         }
@@ -284,6 +355,7 @@ namespace ChaiThela.Gameplay
         {
             if (cup == null || !cup.IsFilled) return false;
 
+            float cupVol = ChaiVolumeUnits.GetCupCapacity(cup.Type);
             if (cup.IsPlainLiquid)
             {
                 if (IsBrewComplete)
@@ -291,7 +363,14 @@ namespace ChaiThela.Gameplay
                     EconomyDomain.Instance?.RaiseToast("Pour remaining chai or rinse [RMB] first.", GamePalette.UiVermilion);
                     return false;
                 }
-                if (TryAddIngredient(cup.LiquidIngredient, consumeStock: false))
+                if (RemainingCapacityCups < 0.05f)
+                {
+                    EconomyDomain.Instance?.RaiseToast("Patila is already full!", GamePalette.UiBrass);
+                    return false;
+                }
+                float transferred = ChaiVolumeUnits.ComputeSafeTransferCups(cupVol, cupVol, RemainingCapacityCups);
+                _liquidCups = Mathf.Min(PatilaCapacityCups, _liquidCups + transferred);
+                if (TryAddIngredient(cup.LiquidIngredient, consumeStock: false, addVolume: false))
                 {
                     Color col = cup.LiquidIngredient == IngredientId.Milk ? Effects.FluidPourStream.MilkColor : Effects.FluidPourStream.WaterColor;
                     Effects.ProceduralAnimDirector.PlayLiquidPourOverTarget(cup.transform, transform, 0.95f);
@@ -304,7 +383,7 @@ namespace ChaiThela.Gameplay
                 return false;
             }
 
-            // Returning brewed chai back into an empty or already-brewed Patila
+            int maxServings = Mathf.RoundToInt(PatilaCapacityCups);
             if (GetTotalIngredientCount() == 0 && !IsBrewComplete)
             {
                 _added.Clear();
@@ -314,16 +393,18 @@ namespace ChaiThela.Gameplay
                 IsReadyForNeedle = false;
                 IsBrewComplete = true;
                 ServingsRemaining = 1;
+                _liquidCups = 1f;
                 BrewProgress = 1f;
             }
             else if (IsBrewComplete)
             {
-                if (ServingsRemaining >= 6)
+                if (ServingsRemaining >= maxServings)
                 {
-                    EconomyDomain.Instance?.RaiseToast("Patila is already full!", GamePalette.UiBrass);
+                    EconomyDomain.Instance?.RaiseToast($"Patila is already full ({maxServings} cups)!", GamePalette.UiBrass);
                     return false;
                 }
                 ServingsRemaining++;
+                _liquidCups = Mathf.Min(PatilaCapacityCups, ServingsRemaining);
             }
             else
             {
@@ -347,20 +428,17 @@ namespace ChaiThela.Gameplay
             if (cup == null || cup.IsFilled || !IsBrewComplete || ServingsRemaining <= 0) return;
             cup.Fill(_added, FinalQuality, strained: false);
             ServingsRemaining--;
+            _liquidCups = Mathf.Max(0f, ServingsRemaining);
             _grabbable?.ApplyResidue(0.20f);
             ProceduralAudioBank.Instance?.PlayPour();
             GameJuiceFX.Instance?.BurstGoldAt(cup.transform.position + Vector3.up * 0.08f);
-            GameJuiceFX.Instance?.SpawnFloatingText($"Unstrained! (Leaves in cup)", GamePalette.UiVermilion, null, 22);
+            GameJuiceFX.Instance?.SpawnFloatingText("Unstrained! (Leaves in cup)", GamePalette.UiVermilion, null, 22);
             EconomyDomain.Instance?.RaiseToast($"Poured UNSTRAINED {FinalQuality} Chai — leaves slipped in! Hold [R] with Channi next time ({ServingsRemaining} left)", GamePalette.UiVermilion);
             OnChaiPoured?.Invoke(this, cup, false);
             if (ServingsRemaining <= 0) ResetPatila();
             OnPatilaChanged?.Invoke(this);
         }
 
-        /// <summary>
-        /// Phase 2 Dual-Hand Strained Pour: pours brewed tea from Patila *through* ChanniStrainer
-        /// into target CupItem, accumulating spent wet leaves in the Channi and granting the strained bonus!
-        /// </summary>
         public bool PourThroughChanni(CupItem cup, ChanniStrainer channi)
         {
             if (cup == null || channi == null || cup.IsFilled || !IsBrewComplete || ServingsRemaining <= 0) return false;
@@ -370,6 +448,7 @@ namespace ChaiThela.Gameplay
 
             cup.Fill(_added, FinalQuality, strained: true);
             ServingsRemaining--;
+            _liquidCups = Mathf.Max(0f, ServingsRemaining);
             _grabbable?.ApplyResidue(0.18f);
 
             ProceduralAudioBank.Instance?.PlayPour();
@@ -392,7 +471,7 @@ namespace ChaiThela.Gameplay
             return true;
         }
 
-        public bool TryAddIngredient(IngredientId id, bool consumeStock = true)
+        public bool TryAddIngredient(IngredientId id, bool consumeStock = true, bool addVolume = true)
         {
             if (IsBrewComplete)
             {
@@ -405,12 +484,17 @@ namespace ChaiThela.Gameplay
 
             int cur = _added.TryGetValue(id, out int v) ? v : 0;
             _added[id] = cur + 1;
+            if (addVolume && (id == IngredientId.Water || id == IngredientId.Milk))
+                _liquidCups = Mathf.Min(PatilaCapacityCups, _liquidCups + ChaiVolumeUnits.TapPourAmountCups);
+
             ProceduralAudioBank.Instance?.PlayClink();
             EconomyDomain.Instance?.RaiseToast($"+ {id}", GamePalette.UiSage);
             UpdateVisuals();
             OnPatilaChanged?.Invoke(this);
             return true;
         }
+
+        private void OnEnable() { if (BoilOverGraceSeconds > 10.0f) BoilOverGraceSeconds = 10.0f; }
 
         public void SetHeat(bool on)
         {
@@ -466,6 +550,23 @@ namespace ChaiThela.Gameplay
 
         private void Update()
         {
+            if (_holdPourFxCooldown > 0f) _holdPourFxCooldown -= Time.deltaTime;
+
+            // Step 2.24: Hold [LMB] while aiming at Patila with a Water/Milk jug to smoothly fill continuously!
+            var mouse = Mouse.current;
+            var interactor = PlayerInteractor.Instance;
+            if (mouse != null && mouse.leftButton.isPressed && interactor != null && ReferenceEquals(interactor.CurrentTarget, this))
+            {
+                var held = interactor.ActiveHeld;
+                if (held != null && (held.Kind == ToolKind.WaterJug || held.Kind == ToolKind.MilkJug))
+                {
+                    IngredientId liqId = held.Kind == ToolKind.MilkJug ? IngredientId.Milk : IngredientId.Water;
+                    Color streamCol = liqId == IngredientId.Milk ? Effects.FluidPourStream.MilkColor : Effects.FluidPourStream.WaterColor;
+                    float dtCups = ChaiVolumeUnits.HoldPourCupsPerSecond * Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+                    TryPourFromJug(held, liqId, dtCups, streamCol, playAnim: false, isContinuousHold: true);
+                }
+            }
+
             bool heldNow = _grabbable != null && _grabbable.IsHeld;
             bool shouldHeat = !heldNow && !IsBrewComplete && IsRestingOnLitBurner();
             if (IsHeating != shouldHeat)
@@ -475,7 +576,7 @@ namespace ChaiThela.Gameplay
                 OnPatilaChanged?.Invoke(this);
             }
 
-            if (IsHeating && !heldNow && !IsBrewComplete && GetLiquidCount() > 0)
+            if (IsHeating && !heldNow && !IsBrewComplete && HasLiquid())
             {
                 _activeBoilSource = this;
                 if (!IsReadyForNeedle)
@@ -554,7 +655,8 @@ namespace ChaiThela.Gameplay
             IsReadyForNeedle = false;
             IsBrewComplete = true;
             _hasBoiledOver = false;
-            ServingsRemaining = Mathf.Clamp(GetLiquidCount() + 1, 2, 4);
+            int maxCap = Mathf.Max(1, Mathf.RoundToInt(PatilaCapacityCups));
+            ServingsRemaining = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(1f, CurrentVolumeCups)), 1, maxCap);
             _grabbable?.ApplyResidue(0.35f);
 
             if (LinkedGasKnob != null && LinkedGasKnob.IsGasOn)
@@ -586,6 +688,8 @@ namespace ChaiThela.Gameplay
         public void ResetPatila()
         {
             _added.Clear();
+            _liquidCups = 0f;
+            _holdPourAccumCups = 0f;
             BrewProgress = 0f;
             IsReadyForNeedle = false;
             IsBrewComplete = false;
@@ -596,6 +700,8 @@ namespace ChaiThela.Gameplay
             UpdateVisuals();
             OnPatilaChanged?.Invoke(this);
         }
+
+        private bool HasLiquid() => _liquidCups > 0.02f || GetLiquidCount() > 0;
 
         private int GetLiquidCount()
         {
@@ -623,9 +729,7 @@ namespace ChaiThela.Gameplay
 
         private void UpdateVisuals()
         {
-            // Only show liquid when Water or Milk has actually been poured (or brew is complete).
-            // Adding dry spices (Adrak/Ginger, Elaichi, Kali Mirch, Gud, Sugar) alone MUST NOT show blue water!
-            bool hasLiquid = GetLiquidCount() > 0 || IsBrewComplete;
+            bool hasLiquid = HasLiquid() || IsBrewComplete;
 
             var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
             if (vis != null)
@@ -641,7 +745,7 @@ namespace ChaiThela.Gameplay
 
             if (LiquidDisc != null)
             {
-                float countNorm = Mathf.Clamp01(GetLiquidCount() / 3f);
+                float fillNorm = Mathf.Clamp01(CurrentVolumeCups / Mathf.Max(0.1f, PatilaCapacityCups));
                 if (!hasLiquid)
                 {
                     LiquidDisc.gameObject.SetActive(false);
@@ -649,9 +753,9 @@ namespace ChaiThela.Gameplay
                 else
                 {
                     LiquidDisc.gameObject.SetActive(true);
-                    float y = Mathf.Lerp(0.048f, 0.104f, Mathf.Max(0.28f, countNorm));
+                    float y = Mathf.Lerp(0.044f, 0.112f, Mathf.Max(0.12f, fillNorm));
                     if (IsBrewComplete)
-                        y = Mathf.Lerp(0.056f, 0.102f, Mathf.Clamp01(ServingsRemaining / 4f));
+                        y = Mathf.Lerp(0.050f, 0.112f, Mathf.Clamp01(ServingsRemaining / Mathf.Max(1f, PatilaCapacityCups)));
                     float fallbackDia = vis != null ? 0.236f : 0.240f;
                     float dia = Effects.LiquidMaterialUtility.TryMeasureInnerWallDiameter(
                         transform, LiquidDisc, y, out float measuredDia, bandHeightLocal: 0.032f, wallTuck: 0.99f)
@@ -680,7 +784,7 @@ namespace ChaiThela.Gameplay
 
                 if (hasMilk && !hasPatti)
                 {
-                    col = new Color(0.99f, 0.96f, 0.89f, 1f); // Silky warm ivory milk
+                    col = new Color(0.99f, 0.96f, 0.89f, 1f);
                     smooth = 0.80f;
                     alpha = 0.98f;
                     metallic = 0.03f;
@@ -696,7 +800,7 @@ namespace ChaiThela.Gameplay
                 }
                 else if (hasPatti)
                 {
-                    col = new Color(0.38f, 0.14f, 0.05f, 1f); // Deep ruby-amber black tea
+                    col = new Color(0.38f, 0.14f, 0.05f, 1f);
                     smooth = 0.92f;
                     alpha = 0.93f;
                     metallic = 0.08f;
@@ -715,19 +819,19 @@ namespace ChaiThela.Gameplay
 
                 if (FinalQuality == BrewQuality.Perfect)
                 {
-                    col = new Color(0.70f, 0.35f, 0.12f, 1f); // Glowing kadak cutting chai
+                    col = new Color(0.70f, 0.35f, 0.12f, 1f);
                     smooth = 0.92f;
                     alpha = 0.98f;
                 }
                 else if (FinalQuality == BrewQuality.Good && IsBrewComplete)
                 {
-                    col = new Color(0.76f, 0.44f, 0.19f, 1f); // Warm spiced caramel-amber
+                    col = new Color(0.76f, 0.44f, 0.19f, 1f);
                     smooth = 0.90f;
                     alpha = 0.98f;
                 }
                 else if (FinalQuality == BrewQuality.Bad && IsBrewComplete)
                 {
-                    col = new Color(0.30f, 0.16f, 0.08f, 1f); // Dark over-boiled brew
+                    col = new Color(0.30f, 0.16f, 0.08f, 1f);
                     smooth = 0.78f;
                     alpha = 0.97f;
                 }
@@ -757,7 +861,7 @@ namespace ChaiThela.Gameplay
                 sh.radius = boilRadius * 0.82f;
                 var em = _autoSteamPS.emission;
                 em.enabled = emitSteam && SteamParticles == null;
-                float steamRate = IsHeating ? Mathf.Lerp(2.5f, 7.5f, BrewProgress) : 3.2f;
+                float steamRate = IsHeating ? Mathf.Lerp(2.8f, 8.0f, BrewProgress) : 3.5f;
                 em.rateOverTime = emitSteam ? steamRate : 0f;
             }
 
@@ -786,8 +890,8 @@ namespace ChaiThela.Gameplay
                 _bubblePS.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
                 var main = _bubblePS.main;
+                main.playOnAwake = false;
                 main.loop = true;
-                main.playOnAwake = true;
                 main.simulationSpace = ParticleSystemSimulationSpace.Local;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.52f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(0.015f, 0.055f);
@@ -829,7 +933,11 @@ namespace ChaiThela.Gameplay
                     if (_bubbleMat.HasProperty("_SrcBlend")) _bubbleMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
                     if (_bubbleMat.HasProperty("_DstBlend")) _bubbleMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
                     if (_bubbleMat.HasProperty("_ZWrite")) _bubbleMat.SetInt("_ZWrite", 0);
+                    if (_bubbleMat.HasProperty("_Blend")) _bubbleMat.SetFloat("_Blend", 0f);
+                    if (_bubbleMat.HasProperty("_AlphaClip")) _bubbleMat.SetFloat("_AlphaClip", 0f);
                     _bubbleMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    _bubbleMat.DisableKeyword("_ALPHATEST_ON");
+                    _bubbleMat.SetOverrideTag("RenderType", "Transparent");
                     _bubbleMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
                     if (_bubbleMat.HasProperty("_BaseColor")) _bubbleMat.SetColor("_BaseColor", bc);
                     if (_bubbleMat.HasProperty("_Smoothness")) _bubbleMat.SetFloat("_Smoothness", 0.95f);
@@ -848,13 +956,13 @@ namespace ChaiThela.Gameplay
                 _autoSteamPS.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
                 var main = _autoSteamPS.main;
+                main.playOnAwake = false;
                 main.loop = true;
-                main.playOnAwake = true;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.9f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.115f);
-                main.startColor = new Color(1f, 0.97f, 0.92f, 0.24f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.075f, 0.145f);
+                main.startColor = new Color(1f, 0.97f, 0.92f, 0.30f);
                 main.maxParticles = 28;
 
                 var em = _autoSteamPS.emission;
@@ -872,7 +980,7 @@ namespace ChaiThela.Gameplay
                 var grad = new Gradient();
                 grad.SetKeys(
                     new[] { new GradientColorKey(new Color(1f, 0.97f, 0.92f), 0f), new GradientColorKey(new Color(1f, 0.97f, 0.92f), 1f) },
-                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.28f, 0.25f), new GradientAlphaKey(0f, 1f) });
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.32f, 0.25f), new GradientAlphaKey(0f, 1f) });
                 col.color = grad;
 
                 var sol = _autoSteamPS.sizeOverLifetime;
@@ -883,49 +991,10 @@ namespace ChaiThela.Gameplay
                 psr.renderMode = ParticleSystemRenderMode.Billboard;
                 psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 psr.receiveShadows = false;
-                Shader pSh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-                if (pSh == null) pSh = Shader.Find("Sprites/Default");
-                if (pSh != null)
-                {
-                    _steamMat = new Material(pSh) { name = "Mat_ChaiSubtleSteam" };
-                    _steamTex = CreateSoftSteamPuffTexture();
-                    if (_steamMat.HasProperty("_BaseMap")) _steamMat.SetTexture("_BaseMap", _steamTex);
-                    if (_steamMat.HasProperty("_MainTex")) _steamMat.SetTexture("_MainTex", _steamTex);
-                    if (_steamMat.HasProperty("_Surface")) _steamMat.SetFloat("_Surface", 1f);
-                    if (_steamMat.HasProperty("_SrcBlend")) _steamMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    if (_steamMat.HasProperty("_DstBlend")) _steamMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                    if (_steamMat.HasProperty("_ZWrite")) _steamMat.SetInt("_ZWrite", 0);
-                    _steamMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                    _steamMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-                    psr.sharedMaterial = _steamMat;
-                }
+
+                Effects.FlipbookParticleUtility.ApplyFlipbook(_autoSteamPS, Effects.FlipbookKind.SmokePuff);
                 _autoSteamPS.Play();
             }
-        }
-
-        private static Texture2D CreateSoftSteamPuffTexture()
-        {
-            const int size = 64;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            float half = (size - 1) * 0.5f;
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = (x - half) / half;
-                    float dy = (y - half) / half;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Clamp01(1f - r);
-                    a = a * a * (3f - 2f * a);
-                    tex.SetPixel(x, y, new Color(1f, 0.97f, 0.92f, a));
-                }
-            }
-            tex.Apply();
-            return tex;
         }
     }
 }

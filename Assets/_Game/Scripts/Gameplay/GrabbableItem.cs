@@ -353,5 +353,31 @@ namespace ChaiThela.Gameplay
                 c.enabled = enabled;
             }
         }
-    }
+    
+        protected virtual void LateUpdate()
+        {
+            // Anti-disappear safeguard: if a placed/tossed jug or tool ever clips below the street/world, return it to the thela counter!
+            if (IsHeld) return;
+            Vector3 p = transform.position;
+            if (!float.IsFinite(p.x) || !float.IsFinite(p.y) || !float.IsFinite(p.z) || p.y < -0.6f)
+            {
+                Vector3 safePos = new Vector3(0f, 1.08f, 0f);
+                if (ThelaController.Instance != null)
+                    safePos = ThelaController.Instance.transform.TransformPoint(new Vector3(UnityEngine.Random.Range(-0.25f, 0.25f), 1.08f, UnityEngine.Random.Range(-0.15f, 0.15f)));
+                transform.SetParent(null, true);
+                transform.position = safePos;
+                transform.rotation = Quaternion.identity;
+                if (_rb != null)
+                {
+                    if (!_rb.isKinematic)
+                    {
+                        _rb.linearVelocity = Vector3.zero;
+                        _rb.angularVelocity = Vector3.zero;
+                    }
+                    _rb.useGravity = true;
+                }
+                SetCollidersEnabled(true);
+            }
+        }
+}
 }

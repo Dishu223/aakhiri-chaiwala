@@ -54,6 +54,7 @@ namespace ChaiThela.Sprint1
         private Vector3 _savedHeldRot;
         private bool _isSnappedVisual;
         private bool _isParkingNow;
+        private bool _wasTossed;
 
         public override string PromptTitle
         {
@@ -239,6 +240,19 @@ namespace ChaiThela.Sprint1
                 }
             }
 
+            if (!IsHeld && !IsParkedOnCup && !_isSnappedVisual && _wasTossed)
+            {
+                var rbFree = _rb != null ? _rb : GetComponent<Rigidbody>();
+                if (rbFree != null && (rbFree.isKinematic || !rbFree.useGravity || rbFree.constraints != RigidbodyConstraints.None))
+                {
+                    rbFree.constraints = RigidbodyConstraints.None;
+                    rbFree.isKinematic = false;
+                    rbFree.useGravity = true;
+                    rbFree.detectCollisions = true;
+                    rbFree.WakeUp();
+                }
+            }
+
             if (_isSnappedVisual)
             {
                 Transform targetTf = HoveredCup != null ? HoveredCup.transform : HoveredTarget;
@@ -363,6 +377,7 @@ namespace ChaiThela.Sprint1
             HoveredCup = targetTf.GetComponent<CupItem>();
             HoveredTarget = targetTf;
             _isSnappedVisual = false;
+            _wasTossed = false;
 
             var rb = GetComponent<Rigidbody>();
             if (rb != null && !rb.isKinematic)
@@ -397,6 +412,7 @@ namespace ChaiThela.Sprint1
             if (IsParkedOnCup)
                 ClearParked();
             _isSnappedVisual = false;
+            _wasTossed = false;
             base.OnGrabbed(holdPoint, handIndex);
         }
 
@@ -431,10 +447,33 @@ namespace ChaiThela.Sprint1
 
         public override void OnDropped(Vector3 worldPos, Quaternion worldRot, Vector3 throwVelocity)
         {
-            if (!IsParkedOnCup) ClearHover();
+            // ALWAYS clear parked/hover state on [G] toss so Channi never freezes in mid-air!
+            if (IsParkedOnCup) ClearParked();
+            ClearHover();
+            _wasTossed = true;
+            transform.SetParent(null, true);
+            gameObject.SetActive(true);
             base.OnDropped(worldPos, worldRot, throwVelocity);
             EnsureSolidGrabCollider();
             SetCollidersEnabled(true);
+
+            var rb = _rb != null ? _rb : GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                rb = gameObject.AddComponent<Rigidbody>();
+                _rb = rb;
+            }
+            rb.constraints = RigidbodyConstraints.None;
+            rb.mass = 0.085f;
+            rb.linearDamping = 0.12f;
+            rb.angularDamping = 0.35f;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.detectCollisions = true;
+            rb.linearVelocity = throwVelocity.sqrMagnitude > 0.01f ? throwVelocity : Vector3.down * 0.25f;
+            rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 4.0f;
+            rb.WakeUp();
         }
 
         public override void PlaceAt(Vector3 worldPos, Quaternion worldRot, Transform newParent, bool keepKinematic = true)
@@ -442,19 +481,52 @@ namespace ChaiThela.Sprint1
             if (!_isParkingNow && IsParkedOnCup)
                 ClearParked();
             ClearHover();
-            var rb = GetComponent<Rigidbody>();
-            if (rb != null && keepKinematic && !rb.isKinematic)
+
+            bool allowKinematic = keepKinematic;
+            if (keepKinematic && !_isParkingNow && newParent == null)
+            {
+                // Safety net: never lock the Channi floating in mid-air if no surface is directly below it!
+                bool hasSupportBelow = false;
+                var hits = Physics.RaycastAll(worldPos + Vector3.up * 0.06f, Vector3.down, 0.26f, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var hCol = hits[i].collider;
+                    if (hCol != null && !hCol.transform.IsChildOf(transform))
+                    {
+                        hasSupportBelow = true;
+                        break;
+                    }
+                }
+                if (!hasSupportBelow)
+                    allowKinematic = false;
+            }
+
+            _wasTossed = !allowKinematic;
+
+            var rb = _rb != null ? _rb : GetComponent<Rigidbody>();
+            if (rb != null && allowKinematic && !rb.isKinematic)
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }
-            base.PlaceAt(worldPos, worldRot, newParent, keepKinematic);
+            base.PlaceAt(worldPos, worldRot, newParent, allowKinematic);
             EnsureSolidGrabCollider();
             SetCollidersEnabled(true);
+
+            if (!allowKinematic && rb != null)
+            {
+                rb.constraints = RigidbodyConstraints.None;
+                rb.isKinematic = false;
+                rb.useGravity = true;
+                rb.detectCollisions = true;
+                rb.WakeUp();
+            }
         }
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (collision != null && collision.gameObject != null && _wasTossed)
+                _wasTossed = false;
             if (!HasResidue || collision.gameObject == null) return;
             string hitName = collision.gameObject.name;
             if (hitName.Contains("Prop_Dustbin") || hitName.Contains("Dustbin"))
@@ -526,24 +598,6 @@ namespace ChaiThela.Sprint1
             accumulatedResidue = 0f;
             RestoreCleanliness();
             RefreshSludgeVisual();
-            Transform binTf = null;
-#if UNITY_6000_4_OR_NEWER
-            var bins = FindObjectsByType<DustbinInteract>();
-#else
-            var bins = FindObjectsByType<DustbinInteract>(FindObjectsSortMode.None);
-#endif
-            float bestD = 3.2f;
-            for (int bi = 0; bi < bins.Length; bi++)
-            {
-                if (bins[bi] == null) continue;
-                float d = Vector3.Distance(transform.position, bins[bi].transform.position);
-                if (d < bestD) { bestD = d; binTf = bins[bi].transform; }
-            }
-            if (binTf != null)
-                ChaiThela.Effects.ProceduralAnimDirector.PlayChanniEmptyOverBin(transform, binTf);
-            else
-                ChaiThela.Effects.ProceduralAnimDirector.PlayChanniSmack(transform);
-
             ProceduralAudioBank.Instance?.PlayClick();
             ProceduralAudioBank.Instance?.PlayClink();
             EconomyDomain.Instance?.RaiseToast("*thak-thak* Channi tea leaves dumped clean!", GamePalette.UiBrass);

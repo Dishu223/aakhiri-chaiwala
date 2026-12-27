@@ -72,6 +72,90 @@ namespace ChaiThela.Gameplay
             IsStackableEmptyCup = !IsFilled;
             if (LiquidFillVisual != null)
                 LiquidFillVisual.SetActive(false);
+            if (Type == CupType.CuttingGlass)
+                ApplyClearGlassLook();
+        }
+
+        private void Start()
+        {
+            if (Type == CupType.CuttingGlass)
+                ApplyClearGlassLook();
+        }
+
+        private static Material _sharedClearCuttingGlassMat;
+        private bool _clearGlassApplied;
+
+        public static Material GetOrCreateSharedClearGlassMaterial()
+        {
+            if (_sharedClearCuttingGlassMat != null) return _sharedClearCuttingGlassMat;
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (sh == null) sh = Shader.Find("Universal Render Pipeline/Simple Lit");
+            if (sh == null) sh = Shader.Find("Sprites/Default");
+            var m = new Material(sh) { name = "Mat_ClearCuttingGlass_Shared" };
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f); // Transparent
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            Color gc = new Color(0.90f, 0.96f, 1.00f, 0.24f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", gc);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", gc);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.95f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.04f);
+            _sharedClearCuttingGlassMat = m;
+            return _sharedClearCuttingGlassMat;
+        }
+
+        private static bool IsAlreadyTransparentGlass(Material mat)
+        {
+            if (mat == null) return false;
+            if (mat.renderQueue >= 2900) return true;
+            if (mat.HasProperty("_Surface") && mat.GetFloat("_Surface") >= 0.5f) return true;
+            if (mat.HasProperty("_BaseColor") && mat.GetColor("_BaseColor").a < 0.85f) return true;
+            if (mat.HasProperty("_Color") && mat.GetColor("_Color").a < 0.85f) return true;
+            if (mat.shader != null && mat.shader.name.Contains("Glass")) return true;
+            return false;
+        }
+
+        public bool HasVisualModel()
+        {
+            return transform.Find("VisualModel") != null;
+        }
+
+        public void ApplyClearGlassLook()
+        {
+            Material fallbackClear = GetOrCreateSharedClearGlassMaterial();
+            var rends = GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+            {
+                var r = rends[i];
+                if (r == null) continue;
+                if (LiquidFillVisual != null && r.transform.IsChildOf(LiquidFillVisual.transform)) continue;
+                string nm = r.gameObject.name;
+                if (nm.Contains("Outline") || nm.Contains("Shell"))
+                {
+                    r.gameObject.SetActive(false);
+                    continue;
+                }
+
+                // Preserve any genuine translucent glass material (e.g. Blender FBX) so single cups match the stack 1-for-1
+                if (IsAlreadyTransparentGlass(r.sharedMaterial))
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    _clearGlassApplied = true;
+                    continue;
+                }
+
+                r.sharedMaterial = fallbackClear;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _clearGlassApplied = true;
+            }
         }
 
         private bool _liquidFitted;
@@ -101,6 +185,7 @@ namespace ChaiThela.Gameplay
 
         private void Update()
         {
+            if (Type == CupType.CuttingGlass && !_clearGlassApplied) ApplyClearGlassLook();
             // Track peak fall height while freely dropped/tossed (not held, not snapped)
             if (!IsHeld && !_hasShattered && _rb != null && !_rb.isKinematic)
             {
@@ -162,7 +247,74 @@ namespace ChaiThela.Gameplay
             if (StackCount <= 1) return this;
             StackCount--;
             RebuildStackVisuals();
-            return CupStackDispenser.SpawnSingleCup(Type);
+            CupItem popped = CupStackDispenser.SpawnSingleCup(Type);
+            if (popped != null)
+            {
+                if (!popped.HasVisualModel())
+                    CopyPrimaryVisualTo(popped);
+                if (Type == CupType.CuttingGlass)
+                    popped.ApplyClearGlassLook();
+            }
+            return popped;
+        }
+
+        private bool TryFindPrimaryVisual(out MeshFilter srcMf, out MeshRenderer srcMr)
+        {
+            srcMf = null;
+            srcMr = null;
+            var mfs = GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                string nm = mf.gameObject.name;
+                if (nm.StartsWith("StackCup_") || nm.Contains("Outline") || nm.Contains("Shell")) continue;
+                if (LiquidFillVisual != null && mf.transform.IsChildOf(LiquidFillVisual.transform)) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || mr.sharedMaterial == null) continue;
+                srcMf = mf;
+                srcMr = mr;
+                return true;
+            }
+            return false;
+        }
+
+        private void CopyPrimaryVisualTo(CupItem target)
+        {
+            if (target == null) return;
+            if (!TryFindPrimaryVisual(out MeshFilter srcMf, out MeshRenderer srcMr)) return;
+
+            var tgtMfs = target.GetComponentsInChildren<MeshFilter>(true);
+            bool applied = false;
+            for (int i = 0; i < tgtMfs.Length; i++)
+            {
+                var tmf = tgtMfs[i];
+                if (tmf == null) continue;
+                string nm = tmf.gameObject.name;
+                if (nm.StartsWith("StackCup_")) continue;
+                if (nm.Contains("Outline") || nm.Contains("Shell"))
+                {
+                    tmf.gameObject.SetActive(false);
+                    continue;
+                }
+                if (target.LiquidFillVisual != null && tmf.transform.IsChildOf(target.LiquidFillVisual.transform)) continue;
+                var tmr = tmf.GetComponent<MeshRenderer>();
+                if (tmr == null) continue;
+
+                if (!applied)
+                {
+                    tmf.sharedMesh = srcMf.sharedMesh;
+                    tmr.sharedMaterials = srcMr.sharedMaterials;
+                    tmf.transform.localScale = srcMf.transform.localScale;
+                    tmr.shadowCastingMode = srcMr.shadowCastingMode;
+                    tmr.receiveShadows = srcMr.receiveShadows;
+                    applied = true;
+                }
+                else
+                {
+                    tmr.enabled = false;
+                }
+            }
         }
 
         private void RebuildStackVisuals()
@@ -171,14 +323,31 @@ namespace ChaiThela.Gameplay
                 if (_extraStackVisuals[i] != null) Destroy(_extraStackVisuals[i]);
             _extraStackVisuals.Clear();
 
-            var srcMesh = GetComponentInChildren<MeshFilter>()?.sharedMesh;
-            var srcMat = GetComponentInChildren<MeshRenderer>()?.sharedMaterial;
-            if (srcMesh == null || srcMat == null) return;
+            if (!TryFindPrimaryVisual(out MeshFilter srcMf, out MeshRenderer srcMr)) return;
+            var srcMesh = srcMf.sharedMesh;
+            if (srcMesh == null || srcMr.sharedMaterials == null || srcMr.sharedMaterials.Length == 0) return;
+
+            // Preserve wrapper rotation and scale relative to the CupItem root (important for Blender FBX normalization)
+            Quaternion relRot = Quaternion.Inverse(transform.rotation) * srcMf.transform.rotation;
+            Vector3 rootLossy = transform.lossyScale;
+            Vector3 srcLossy = srcMf.transform.lossyScale;
+            Vector3 relScale = new Vector3(
+                Mathf.Abs(rootLossy.x) > 1e-5f ? srcLossy.x / rootLossy.x : 1f,
+                Mathf.Abs(rootLossy.y) > 1e-5f ? srcLossy.y / rootLossy.y : 1f,
+                Mathf.Abs(rootLossy.z) > 1e-5f ? srcLossy.z / rootLossy.z : 1f);
+            Vector3 relBasePos = transform.InverseTransformPoint(srcMf.transform.position);
 
             for (int i = 1; i < StackCount; i++)
             {
-                var g = ProceduralMeshFactory.MakePart($"StackCup_{i}", srcMesh, srcMat, transform,
-                    new Vector3(0, i * 0.036f, 0), Vector3.zero, Vector3.one);
+                var g = ProceduralMeshFactory.MakePart($"StackCup_{i}", srcMesh, srcMr.sharedMaterial, transform,
+                    relBasePos + new Vector3(0f, i * 0.036f, 0f), relRot.eulerAngles, relScale);
+                var gr = g.GetComponent<MeshRenderer>();
+                if (gr != null)
+                {
+                    gr.sharedMaterials = srcMr.sharedMaterials;
+                    gr.shadowCastingMode = srcMr.shadowCastingMode;
+                    gr.receiveShadows = srcMr.receiveShadows;
+                }
                 _extraStackVisuals.Add(g);
             }
 
@@ -245,7 +414,14 @@ namespace ChaiThela.Gameplay
             StackCount -= take;
             RebuildStackVisuals();
             var bundle = CupStackDispenser.SpawnSingleCup(Type);
-            if (take > 1) bundle.AddToStack(take - 1);
+            if (bundle != null)
+            {
+                if (!bundle.HasVisualModel())
+                    CopyPrimaryVisualTo(bundle);
+                if (Type == CupType.CuttingGlass)
+                    bundle.ApplyClearGlassLook();
+                if (take > 1) bundle.AddToStack(take - 1);
+            }
             return bundle;
         }
 
@@ -401,5 +577,5 @@ namespace ChaiThela.Gameplay
 
             Destroy(gameObject);
         }
-}
+    }
 }

@@ -7,11 +7,12 @@ namespace ChaiThela.Effects
 {
     /// <summary>
     /// High-quality, rest-pose-safe procedural micro-animation director powering tactile actions in Aakhiri Chai:
-    /// - True rest-pose caching (interrupted/spammed actions NEVER permanently drift props off-home!)
+    /// - True rest-pose caching WITH parent-change abort guard (Step 2.21 fix: placing a jug/patila/channi
+    ///   on a table mid-pour cancels the coroutine cleanly instead of teleporting it to hand local coordinates!)
     /// - Contextual arc-and-settle choreography:
     ///   * PlayPatilaPourOverCup: smoothly arcs above target cup rim, tilts cleanly to pour chai, eases back
     ///   * PlayChanniEmptyOverBin: arcs over dustbin mouth, flips upside-down, crisp double thak-thak tap, eases back
-    ///   * PlayMortarCrush(pestle, strikes): fast rhythmic up-and-down pounding with impact squash & rebound
+    ///   * PlayMortarCrush(pestle, strikes): fast rhythmic up-and-down pounding with impact squash &amp; rebound
     /// - Plus FP-01 (Pour Tilt), FP-05 (Lighter Spark), FP-06 (Channi Strain), FP-07 (Channi Smack),
     ///   FP-09 (Patila Stir), FP-11 (Cup Snap Bounce), FP-12 (Broom Sweep), FP-13 (Broom Swing), FP-14 (Hose Recoil).
     /// </summary>
@@ -51,11 +52,33 @@ namespace ChaiThela.Effects
             return Instance;
         }
 
-        /// <summary>Clears cached rest pose (call if a prop is reparented/teleported manually).</summary>
+        /// <summary>Stops any active animation and clears cached rest pose (safe to call on drop/place/reparent).</summary>
         public static void ResetRestPose(Transform target)
         {
-            if (Instance != null && target != null)
-                Instance._restPoses.Remove(target);
+            if (Instance == null || target == null) return;
+            if (Instance._active.TryGetValue(target, out var prev) && prev != null)
+                Instance.StopCoroutine(prev);
+            Instance._active.Remove(target);
+            Instance._restPoses.Remove(target);
+        }
+
+        private static bool IsPoseValid(Transform t, RestPose pose)
+        {
+            return t != null && t.parent == pose.Parent;
+        }
+
+        private void CancelActivePose(Transform target, RestPose pose)
+        {
+            if (target == null)
+            {
+                _active.Remove(target);
+                _restPoses.Remove(target);
+                return;
+            }
+            // Only remove if this coroutine's rest pose is still the one registered
+            if (_restPoses.TryGetValue(target, out var current) && current.Parent == pose.Parent)
+                _restPoses.Remove(target);
+            _active.Remove(target);
         }
 
         private RestPose CaptureOrGetRest(Transform target)
@@ -76,10 +99,19 @@ namespace ChaiThela.Effects
 
         private void RestoreRest(Transform target, RestPose pose)
         {
-            if (target == null) return;
-            target.localPosition = pose.LocalPos;
-            target.localRotation = pose.LocalRot;
-            target.localScale = pose.LocalScale;
+            if (target == null)
+            {
+                _active.Remove(target);
+                _restPoses.Remove(target);
+                return;
+            }
+            // CRITICAL: Never snap back to old hand-space coordinates if the object was reparented (placed/dropped/thrown)!
+            if (target.parent == pose.Parent)
+            {
+                target.localPosition = pose.LocalPos;
+                target.localRotation = pose.LocalRot;
+                target.localScale = pose.LocalScale;
+            }
             _restPoses.Remove(target);
             _active.Remove(target);
         }
@@ -109,20 +141,11 @@ namespace ChaiThela.Effects
             return t < 0.5f ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) * 0.5f;
         }
 
-        /// <summary>
-        /// Computes a hand-mirrored world-space tilt direction so items in the LEFT hand tilt RIGHT+FORWARD
-        /// and items in the RIGHT hand tilt LEFT+FORWARD (never inverted or spilling toward the camera!).
-        /// </summary>
         private static float GetHandMirrorSign(RestPose rest)
         {
-            // Negative local X means held on the left side of screen/player -> mirror tilt to +X (toward center)
             return rest.LocalPos.x < -0.02f ? -1f : 1f;
         }
 
-        /// <summary>
-        /// Computes a local target rotation that tilts the vessel's WORLD +Y top strictly toward pourDirWorld.
-        /// Works identically regardless of whether the object is held in the Left hand, Right hand, or on a counter!
-        /// </summary>
         private static Quaternion ComputeMirroredTiltLocalRot(RestPose rest, Vector3 pourDirWorld, float tiltDeg)
         {
             Vector3 flatDir = new Vector3(pourDirWorld.x, 0f, pourDirWorld.z);
@@ -163,7 +186,6 @@ namespace ChaiThela.Effects
             Vector3 fwd = cam != null ? cam.transform.forward : Vector3.forward;
             Vector3 right = cam != null ? cam.transform.right : Vector3.right;
             float handSign = GetHandMirrorSign(rest);
-            // Right hand tilts forward-LEFT; Left hand tilts forward-RIGHT (always inward toward center!)
             Vector3 pourDirWorld = fwd * 0.82f - right * (0.58f * handSign);
             Quaternion tiltRot = ComputeMirroredTiltLocalRot(rest, pourDirWorld, 48f);
 
@@ -173,35 +195,30 @@ namespace ChaiThela.Effects
 
             for (float e = 0f; e < inT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localRotation = Quaternion.Slerp(startRot, tiltRot, EaseOutCubic(e / inT));
                 yield return null;
             }
             for (float e = 0f; e < holdT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localRotation = tiltRot * Quaternion.Euler(Mathf.Sin(e * 12f) * 1.8f, 0f, 0f);
                 yield return null;
             }
             for (float e = 0f; e < outT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localRotation = Quaternion.Slerp(tiltRot, startRot, EaseInOutCubic(e / outT));
                 yield return null;
             }
             RestoreRest(t, rest);
         }
 
-        /// <summary>
-        /// Generic contextual pour for Milk Jug, Water Jug, Cup-back-into-Patila, or Patila-into-Cup.
-        /// Automatically mirrors tilt direction based on which hand holds source relative to target!
-        /// </summary>
         public static void PlayLiquidPourOverTarget(Transform source, Transform target, float duration = 1.05f, Action onPourPeak = null)
         {
             PlayPatilaPourOverCup(source, target, duration, onPourPeak);
         }
 
-        // Contextual Patila/Jug -> Cup/Target Pour: smoothly arcs above target rim, tilts STRICTLY TOWARD target, eases back!
         public static void PlayPatilaPourOverCup(Transform patila, Transform cup, float duration = 1.35f, Action onPourPeak = null)
         {
             if (patila == null) return;
@@ -218,19 +235,17 @@ namespace ChaiThela.Effects
         private IEnumerator PatilaPourOverCupRoutine(Transform t, Transform cup, RestPose rest, float dur, Action onPourPeak)
         {
             Transform parent = rest.Parent;
-            dur = Mathf.Max(1.05f, dur); // Force smooth, readable pour
+            dur = Mathf.Max(1.05f, dur);
             float inT = dur * 0.31f;
             float outT = dur * 0.31f;
             float holdT = Mathf.Max(0.32f, dur - inT - outT);
             Quaternion startRot = rest.LocalRot;
 
-            // Compute exact horizontal direction from rest position -> target so Left hand and Right hand BOTH tilt INWARD toward target!
             Vector3 restWorldPos = parent != null ? parent.TransformPoint(rest.LocalPos) : rest.LocalPos;
             Vector3 cupWorldAtStart = cup != null ? cup.position : restWorldPos;
             Vector3 toTarget = cupWorldAtStart - restWorldPos;
             toTarget.y = 0f;
 
-            // Fallback to hand-mirrored camera forward if resting directly above/below target
             if (toTarget.sqrMagnitude < 0.0025f)
             {
                 Camera cam = Camera.main;
@@ -243,7 +258,6 @@ namespace ChaiThela.Effects
             Vector3 pourDirWorld = toTarget.normalized;
             Quaternion tiltRot = ComputeMirroredTiltLocalRot(rest, pourDirWorld, 50f);
 
-            // Hover slightly BACK along pourDirWorld and cleanly above the target rim so the lip pours into the center!
             Vector3 CupPourLocalPos()
             {
                 Vector3 cupWorld = cup != null ? cup.position : t.position;
@@ -254,7 +268,7 @@ namespace ChaiThela.Effects
             // 1. Arc smoothly up & over the target while tilting cleanly toward it
             for (float e = 0f; e < inT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float u = EaseOutCubic(e / inT);
                 Vector3 targetLocal = CupPourLocalPos();
                 Vector3 pos = Vector3.Lerp(rest.LocalPos, targetLocal, u);
@@ -264,26 +278,27 @@ namespace ChaiThela.Effects
                 yield return null;
             }
 
+            if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
             onPourPeak?.Invoke();
-            if (t == null) yield break;
+            if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
 
             // 2. Smooth pouring tilt hold with subtle natural wrist tremor
             for (float e = 0f; e < holdT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localPosition = CupPourLocalPos();
                 float micro = Mathf.Sin(e * 14f) * 1.8f;
                 t.localRotation = tiltRot * Quaternion.Euler(micro, 0f, 0f);
                 yield return null;
             }
 
-            if (t == null) yield break;
+            if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
             // 3. Ease right back to rest pose in hand/on burner
             Vector3 returnFromPos = t.localPosition;
             Quaternion returnFromRot = t.localRotation;
             for (float e = 0f; e < outT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float u = EaseInOutCubic(e / outT);
                 Vector3 pos = Vector3.Lerp(returnFromPos, rest.LocalPos, u);
                 pos.y += Mathf.Sin(u * Mathf.PI) * 0.04f;
@@ -348,7 +363,7 @@ namespace ChaiThela.Effects
             const float moveInT = 0.42f;
             for (float e = 0f; e < moveInT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float u = EaseOutCubic(e / moveInT);
                 Vector3 pos = Vector3.Lerp(rest.LocalPos, BinMouthLocalPos(), u);
                 pos.y += Mathf.Sin(u * Mathf.PI) * 0.09f;
@@ -358,36 +373,36 @@ namespace ChaiThela.Effects
             }
 
             // 2. Two crisp *thak-thak* wrist taps to knock out spent leaves!
+            if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
             onDumpBeat?.Invoke();
-            if (t == null) yield break;
+            if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
             for (int tap = 0; tap < 2; tap++)
             {
                 Vector3 baseTapPos = BinMouthLocalPos();
-                // Crisp, readable tap strictly ABOVE the dustbin rim (never dips inside!)
                 for (float e = 0f; e < 0.11f; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     float u = EaseInQuad(e / 0.11f);
                     t.localPosition = baseTapPos - Vector3.up * (0.028f * u);
                     yield return null;
                 }
                 for (float e = 0f; e < 0.15f; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     float u = EaseOutCubic(e / 0.15f);
                     t.localPosition = Vector3.Lerp(baseTapPos - Vector3.up * 0.028f, baseTapPos, u);
                     yield return null;
                 }
             }
 
-            if (t == null) yield break;
+            if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
             // 3. Smoothly return back to hand/rest pose
             Vector3 fromPos = t.localPosition;
             Quaternion fromRot = t.localRotation;
             const float moveOutT = 0.42f;
             for (float e = 0f; e < moveOutT; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float u = EaseInOutCubic(e / moveOutT);
                 Vector3 pos = Vector3.Lerp(fromPos, rest.LocalPos, u);
                 pos.y += Mathf.Sin(u * Mathf.PI) * 0.06f;
@@ -399,7 +414,7 @@ namespace ChaiThela.Effects
             RestoreRest(t, rest);
         }
 
-        // FP-04: Mortar & Pestle fast rhythmic crushing (backwards-compatible default = 1 strike)
+        // FP-04: Mortar & Pestle fast rhythmic crushing
         public static void PlayMortarCrush(Transform pestle, int strikes = 1)
         {
             if (pestle == null) return;
@@ -423,20 +438,18 @@ namespace ChaiThela.Effects
                 float recT = 0.085f;
                 float twist = (s % 2 == 0 ? 1f : -1f) * 8f;
 
-                // Quick raise
                 for (float e = 0f; e < upT; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     float u = EaseOutCubic(e / upT);
                     t.localPosition = basePos + Vector3.up * (liftH * u);
                     t.localRotation = baseRot * Quaternion.Euler(-5f * u, twist * u, 0f);
                     t.localScale = baseScale;
                     yield return null;
                 }
-                // Crisp slam down with subtle impact squash
                 for (float e = 0f; e < downT; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     float u = EaseInQuad(e / downT);
                     t.localPosition = Vector3.Lerp(basePos + Vector3.up * liftH, basePos - Vector3.up * 0.016f, u);
                     t.localRotation = baseRot * Quaternion.Euler(Mathf.Lerp(-5f, 4f, u), twist * (1f - u), 0f);
@@ -446,10 +459,9 @@ namespace ChaiThela.Effects
                         baseScale.z * (1f + 0.10f * u));
                     yield return null;
                 }
-                // Elastic rebound
                 for (float e = 0f; e < recT; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     float u = EaseOutCubic(e / recT);
                     t.localPosition = Vector3.Lerp(basePos - Vector3.up * 0.016f, basePos, u);
                     t.localRotation = Quaternion.Slerp(baseRot * Quaternion.Euler(4f, 0f, 0f), baseRot, u);
@@ -510,7 +522,6 @@ namespace ChaiThela.Effects
             dir.Run(tool, dir.SwirlRoutine(tool, rest, duration));
         }
 
-
         // Rest-pose-safe squash & stretch (volume-preserving damped elastic pop)
         public static void PlaySquashStretch(Transform target, float strength = 0.16f, float duration = 0.24f)
         {
@@ -525,7 +536,7 @@ namespace ChaiThela.Effects
             Vector3 baseScale = rest.LocalScale;
             for (float e = 0f; e < dur; e += Time.unscaledDeltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float u = Mathf.Clamp01(e / dur);
                 float wave = Mathf.Cos(u * Mathf.PI * 2.5f) * Mathf.Exp(-u * 4.5f) * strength;
                 float sy = Mathf.Max(0.55f, 1f + wave);
@@ -536,7 +547,7 @@ namespace ChaiThela.Effects
             RestoreRest(t, rest);
         }
 
-        // FP-11: Cup Stack Snap-Bounce settle (0.90x -> 1.10x -> 1.0x)
+        // FP-11: Cup Stack Snap-Bounce settle
         public static void PlaySnapBounce(Transform target)
         {
             if (target == null) return;
@@ -554,7 +565,7 @@ namespace ChaiThela.Effects
             dir.Run(broom, dir.RecoilRoutine(broom, rest, new Vector3(0f, 0f, 22f), 0.42f));
         }
 
-        // FP-13: Broom Swing Attack (windup -> whip -> settle)
+        // FP-13: Broom Swing Attack
         public static void PlayBroomSwing(Transform broom)
         {
             if (broom == null) return;
@@ -563,7 +574,7 @@ namespace ChaiThela.Effects
             dir.Run(broom, dir.RecoilRoutine(broom, rest, new Vector3(28f, -45f, 18f), 0.34f));
         }
 
-        // FP-14: Hose continuous recoil jitter (drift-free relative to cached rest pose!)
+        // FP-14: Hose continuous recoil jitter
         public static void ApplyHoseRecoil(Transform hose)
         {
             if (hose == null) return;
@@ -581,13 +592,13 @@ namespace ChaiThela.Effects
             float half = dur * 0.38f;
             for (float e = 0f; e < half; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localRotation = Quaternion.Slerp(start, target, EaseOutCubic(e / half));
                 yield return null;
             }
             for (float e = 0f; e < dur - half; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localRotation = Quaternion.Slerp(target, start, EaseInOutCubic(e / (dur - half)));
                 yield return null;
             }
@@ -599,7 +610,7 @@ namespace ChaiThela.Effects
             Vector3 start = rest.LocalPos;
             for (float e = 0f; e < dur; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localPosition = start + new Vector3(Mathf.Sin(e * 46f) * amp, Mathf.Cos(e * 38f) * amp * 0.5f, 0f);
                 yield return null;
             }
@@ -613,13 +624,13 @@ namespace ChaiThela.Effects
             {
                 for (float e = 0f; e < 0.065f; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     t.localPosition = start - Vector3.up * (0.042f * EaseInQuad(e / 0.065f));
                     yield return null;
                 }
                 for (float e = 0f; e < 0.095f; e += Time.deltaTime)
                 {
-                    if (t == null) yield break;
+                    if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                     t.localPosition = Vector3.Lerp(start - Vector3.up * 0.042f, start, EaseOutCubic(e / 0.095f));
                     yield return null;
                 }
@@ -632,7 +643,7 @@ namespace ChaiThela.Effects
             Vector3 start = rest.LocalPos;
             for (float e = 0f; e < dur; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float ang = (e / dur) * Mathf.PI * 4f;
                 t.localPosition = start + new Vector3(Mathf.Cos(ang) * 0.032f, 0f, Mathf.Sin(ang) * 0.024f);
                 yield return null;
@@ -645,14 +656,14 @@ namespace ChaiThela.Effects
             Vector3 baseScale = rest.LocalScale;
             for (float e = 0f; e < 0.08f; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 float u = EaseOutCubic(e / 0.08f);
                 t.localScale = baseScale * Mathf.Lerp(0.92f, 1.09f, u);
                 yield return null;
             }
             for (float e = 0f; e < 0.13f; e += Time.deltaTime)
             {
-                if (t == null) yield break;
+                if (!IsPoseValid(t, rest)) { CancelActivePose(t, rest); yield break; }
                 t.localScale = baseScale * Mathf.Lerp(1.09f, 1.0f, EaseInOutCubic(e / 0.13f));
                 yield return null;
             }

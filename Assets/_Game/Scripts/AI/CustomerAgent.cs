@@ -417,10 +417,10 @@ namespace ChaiThela.Gameplay
             if (interactor != null)
                 interactor.ConsumeActiveHeld();
 
-            StartCoroutine(SipAndReturnRoutine(cup.Type, result.ReactionLine));
+            StartCoroutine(SipAndReturnRoutine(cup.Type, result.ReactionLine, cup));
         }
 
-        private System.Collections.IEnumerator SipAndReturnRoutine(CupType servedType, string reactionLine = null)
+        private System.Collections.IEnumerator SipAndReturnRoutine(CupType servedType, string reactionLine = null, CupItem sourceCup = null)
         {
             // Stay and enjoy the chai for 5.5 seconds before returning glass/trash!
             OnOrderClosed?.Invoke(this);
@@ -431,7 +431,7 @@ namespace ChaiThela.Gameplay
             UI.SpeechBubble.Show(transform, bubbleText, 3.2f, 2.35f);
 
             var sipRig = GetRig();
-            SpawnDrinkCup(servedType, sipRig);
+            SpawnDrinkCup(servedType, sipRig, sourceCup);
             if (sipRig != null) sipRig.IsDrinking = true;
             float sipTime = 5.5f;
             float elapsed = 0f;
@@ -485,29 +485,102 @@ namespace ChaiThela.Gameplay
             LeaveStall();
         }
 
-        private void SpawnDrinkCup(CupType type, HumanoidProceduralRig rig)
+        private static Mesh _taperedCupMesh;
+
+        private static Mesh GetTaperedCupMesh()
+        {
+            if (_taperedCupMesh != null) return _taperedCupMesh;
+            const int seg = 20;
+            const float rBot = 0.024f;
+            const float rTop = 0.033f;
+            const float h = 0.082f;
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var tris = new System.Collections.Generic.List<int>();
+
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = (i / (float)seg) * Mathf.PI * 2f;
+                float cx = Mathf.Cos(a);
+                float cz = Mathf.Sin(a);
+                verts.Add(new Vector3(cx * rBot, 0f, cz * rBot));
+                verts.Add(new Vector3(cx * rTop, h, cz * rTop));
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int b0 = i * 2, t0 = b0 + 1, b1 = b0 + 2, t1 = b0 + 3;
+                tris.Add(b0); tris.Add(t0); tris.Add(b1);
+                tris.Add(b1); tris.Add(t0); tris.Add(t1);
+            }
+            int botCenter = verts.Count;
+            verts.Add(Vector3.zero);
+            for (int i = 0; i < seg; i++)
+            {
+                tris.Add(botCenter);
+                tris.Add(i * 2);
+                tris.Add((i + 1) * 2);
+            }
+            _taperedCupMesh = new Mesh { name = "NPCTaperedCup" };
+            _taperedCupMesh.SetVertices(verts);
+            _taperedCupMesh.SetTriangles(tris, 0);
+            _taperedCupMesh.RecalculateNormals();
+            _taperedCupMesh.RecalculateBounds();
+            return _taperedCupMesh;
+        }
+
+        private void SpawnDrinkCup(CupType type, HumanoidProceduralRig rig, CupItem sourceCup = null)
         {
             ReleaseDrinkCup();
             GameObject cupGo = new GameObject($"NPC_HeldCup_{type}");
+            bool clonedRealMesh = false;
 
-            // Cup body scaled cleanly to real-world metric size (7-9 cm tall)
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            body.name = "CupBody";
-            body.transform.SetParent(cupGo.transform, false);
-            Collider bodyCol = body.GetComponent<Collider>();
-            if (bodyCol != null) Destroy(bodyCol);
+            // 1. Prefer cloning the exact served cup's real mesh & materials (zero cylinder placeholder!)
+            if (sourceCup != null)
+            {
+                var mfs = sourceCup.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < mfs.Length; i++)
+                {
+                    var mf = mfs[i];
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    if (mf.gameObject.name.StartsWith("StackCup_")) continue;
+                    if (sourceCup.LiquidFillVisual != null && mf.transform.IsChildOf(sourceCup.LiquidFillVisual.transform)) continue;
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    if (mr == null || !mr.enabled) continue;
 
-            Color cupCol = type == CupType.Kulhad
-                ? new Color(0.70f, 0.38f, 0.22f, 1f)
-                : (type == CupType.CuttingGlass ? new Color(0.84f, 0.92f, 0.96f, 0.55f) : new Color(0.95f, 0.92f, 0.86f, 1f));
+                    var part = new GameObject($"CupPart_{i}");
+                    part.transform.SetParent(cupGo.transform, false);
+                    part.transform.localPosition = sourceCup.transform.InverseTransformPoint(mf.transform.position);
+                    part.transform.localRotation = Quaternion.Inverse(sourceCup.transform.rotation) * mf.transform.rotation;
+                    Vector3 srcLs = sourceCup.transform.lossyScale;
+                    Vector3 mfLs = mf.transform.lossyScale;
+                    part.transform.localScale = new Vector3(
+                        Mathf.Abs(srcLs.x) > 1e-4f ? mfLs.x / srcLs.x : 1f,
+                        Mathf.Abs(srcLs.y) > 1e-4f ? mfLs.y / srcLs.y : 1f,
+                        Mathf.Abs(srcLs.z) > 1e-4f ? mfLs.z / srcLs.z : 1f);
+
+                    var cmf = part.AddComponent<MeshFilter>();
+                    cmf.sharedMesh = mf.sharedMesh;
+                    var cmr = part.AddComponent<MeshRenderer>();
+                    cmr.sharedMaterials = mr.sharedMaterials;
+                    cmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    clonedRealMesh = true;
+                }
+            }
+
+            // 2. Fallback (e.g. served by Chhotu): proper tapered cup mesh (never a flat grey cylinder!)
             float h = type == CupType.CuttingGlass ? 0.088f : 0.074f;
             float r = type == CupType.CuttingGlass ? 0.056f : 0.062f;
-            body.transform.localPosition = new Vector3(0f, h * 0.5f, 0f);
-            body.transform.localScale = new Vector3(r, h * 0.5f, r);
-
-            Renderer bodyRend = body.GetComponent<Renderer>();
-            if (bodyRend != null)
+            if (!clonedRealMesh)
             {
+                GameObject body = new GameObject("CupBody");
+                body.transform.SetParent(cupGo.transform, false);
+                body.AddComponent<MeshFilter>().sharedMesh = GetTaperedCupMesh();
+                var bodyRend = body.AddComponent<MeshRenderer>();
+                bodyRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                Color cupCol = type == CupType.Kulhad
+                    ? new Color(0.70f, 0.38f, 0.22f, 1f)
+                    : (type == CupType.CuttingGlass ? new Color(0.84f, 0.92f, 0.96f, 0.42f) : new Color(0.95f, 0.92f, 0.86f, 1f));
+
                 if (type == CupType.CuttingGlass)
                 {
                     if (_matCupGlass == null) _matCupGlass = GamePalette.MakeLitTransparent("Mat_NPCCup_CuttingGlass", cupCol);
@@ -531,13 +604,14 @@ namespace ChaiThela.Gameplay
             liq.transform.SetParent(cupGo.transform, false);
             Collider liqCol = liq.GetComponent<Collider>();
             if (liqCol != null) Destroy(liqCol);
-            liq.transform.localPosition = new Vector3(0f, h * 0.62f, 0f);
-            liq.transform.localScale = new Vector3(r * 0.86f, 0.022f, r * 0.86f);
+            liq.transform.localPosition = new Vector3(0f, h * 0.56f, 0f);
+            liq.transform.localScale = new Vector3(r * 0.78f, 0.018f, r * 0.78f);
             Renderer liqRend = liq.GetComponent<Renderer>();
             if (liqRend != null)
             {
                 if (_matCupChai == null) _matCupChai = GamePalette.MakeToon("Mat_NPCCupChai", new Color(0.68f, 0.35f, 0.14f, 1f), 0.72f, 0.25f, 0f);
                 liqRend.sharedMaterial = _matCupChai;
+                liqRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
             _heldCupVisual = cupGo;
