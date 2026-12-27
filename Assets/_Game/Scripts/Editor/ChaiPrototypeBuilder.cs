@@ -22,7 +22,7 @@ namespace ChaiThela.EditorTools
     {
         public const string ScenePath = "Assets/_Game/Scenes/ChaiThelaPrototype.unity";
 
-        [MenuItem("Chai Thela/Build Complete Playable Prototype Scene")]
+        [MenuItem("Chai Thela/3. Legacy (Archive)/Build Legacy Prototype Scene", false, 100)]
         public static void BuildPrototypeScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -82,12 +82,15 @@ namespace ChaiThela.EditorTools
             navSurface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             navSurface.BuildNavMesh();
 
-            // Build the Pro 3D Tier 1 Wooden Crate Starter Cart + 4-Tier Cart Fleet Pool (T2/T4/T3 buyable in [B] Workshop!)
-            Vector3 stallPos = GameplaySliceSceneTool.DefaultStallPos;
-            var thela = GameplaySliceSceneTool.BuildStarterFleetAndArrangeItems(stallPos, 180f);
+            // Build the detailed stylized Starter Chai Thela on the northwest sidewalk corner!
+            Vector3 stallPos = new Vector3(-9.8f, 0.16f, 10.2f);
+            var thela = BuildThela(stallPos, 180f); // faces south toward the busy road crossroads!
 
-            // Build the well-arranged Nearby "Chai Godown & Asset Storeroom" right beside the starter corner!
-            ChaiThela.Sprint1.TestingStorageRoomBuilder.Build(null, GameplaySliceSceneTool.NearbyStoreroomPos);
+            // Build the brand-new ULTRA-DETAILED Flagship Multi-Shelf Advanced Thela straight across the crossroads!
+            ChaiThela.Advanced.AdvancedThelaBuilder.BuildAdvancedThela(new Vector3(-9.8f, 0.16f, -9.8f), 0f);
+
+            // Build temporary Testing Storage Room pavilion stocked with ALL Blender assets (open east lot, clear of buildings!)
+            ChaiThela.Sprint1.TestingStorageRoomBuilder.Build(null, new Vector3(44f, 0.16f, 0f));
 
             // Build Cleaning System & FX
             var cleaning = sys.AddComponent<CleaningSystem>();
@@ -1157,17 +1160,17 @@ namespace ChaiThela.EditorTools
             // ==================== BOTTOM-RIGHT KEYCAP BAR ====================
             var keysPill = UIThemeFactory.CreatePanel("KeyBar", canvasGo.transform,
                 new Color(GamePalette.UiEspresso.r, GamePalette.UiEspresso.g, GamePalette.UiEspresso.b, 0.88f),
-                new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-28, 24), new Vector2(616, 48), true, 14);
+                new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-28, 24), new Vector2(674, 48), true, 14);
             UIThemeFactory.AddBrassBorder(keysPill, new Color(GamePalette.UiBrass.r, GamePalette.UiBrass.g, GamePalette.UiBrass.b, 0.55f), 1.3f, 14);
 
             (string key, string label, float xOffset)[] barKeys =
             {
-                ("Tab", "Phone", 14f),
-                ("C", "Decor", 122f),
-                ("I", "Storage", 214f),
-                ("M", "Move", 318f),
-                ("Q", "Place", 412f),
-                ("H", "Help", 506f)
+                ("E", "Interact", 14f),
+                ("LMB", "Pour/Use", 118f),
+                ("R", "Hand/Tool", 246f),
+                ("Q", "Place", 364f),
+                ("Tab", "Phone", 456f),
+                ("H", "Help", 574f)
             };
             for (int i = 0; i < barKeys.Length; i++)
             {
@@ -1175,7 +1178,7 @@ namespace ChaiThela.EditorTools
                 UIThemeFactory.CreateKeycapBadge($"K_{barKeys[i].key}", keysPill, barKeys[i].key, GamePalette.UiParchment, GamePalette.UiEspresso,
                     new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(barKeys[i].xOffset, 0), new Vector2(kw, 26), 11);
                 UIThemeFactory.CreateFixedText($"L_{barKeys[i].key}", keysPill, barKeys[i].label, 12, GamePalette.UiParchmentDark,
-                    new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(barKeys[i].xOffset + kw + 7f, 0), new Vector2(68, 24),
+                    new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(barKeys[i].xOffset + kw + 7f, 0), new Vector2(72, 24),
                     TextAnchor.MiddleLeft, FontStyle.Bold);
             }
 

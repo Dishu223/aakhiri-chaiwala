@@ -30,13 +30,16 @@ namespace ChaiThela.Sprint1
     }
 
     /// <summary>
-    /// #75: Dynamic street pricing domain.
-    /// Tracks prices for CuttingChai, KulhadChai, BunMaska, Samosa, NimbuPaani, and Sharbat,
-    /// computes reputation/cleanliness-scaled safe ranges, and penalizes arrival rate on overpricing!
+    /// Phase 4 Balanced Dynamic Street Pricing Domain.
+    /// Default Day-1 prices deliver ~₹10–₹18 profit per cup against real Kirana/Mandi restock costs.
     /// </summary>
     public class DynamicPricingDomain : MonoBehaviour
     {
         public static DynamicPricingDomain Instance { get; private set; }
+
+        public const int ElaichiBonusINR = 10;
+        public const int KaliMirchBonusINR = 8;
+        public const int GudBonusINR = 10;
 
         private readonly Dictionary<MenuPriceItem, int> _prices = new Dictionary<MenuPriceItem, int>();
         private readonly Dictionary<MenuPriceItem, SafePriceRange> _baseRanges = new Dictionary<MenuPriceItem, SafePriceRange>();
@@ -57,15 +60,16 @@ namespace ChaiThela.Sprint1
 
         private void InitializeDefaults()
         {
-            _baseRanges[MenuPriceItem.CuttingChai] = new SafePriceRange(10, 20);
-            _baseRanges[MenuPriceItem.KulhadChai] = new SafePriceRange(20, 35);
+            // Calibrated so a 3–4 cup patila brew (~₹5–₹8 ingredient cost/cup) yields ₹10–₹18 net profit/cup!
+            _baseRanges[MenuPriceItem.CuttingChai] = new SafePriceRange(15, 28);
+            _baseRanges[MenuPriceItem.KulhadChai] = new SafePriceRange(22, 40);
             _baseRanges[MenuPriceItem.BunMaska] = new SafePriceRange(25, 45);
             _baseRanges[MenuPriceItem.Samosa] = new SafePriceRange(15, 30);
             _baseRanges[MenuPriceItem.NimbuPaani] = new SafePriceRange(15, 28);
             _baseRanges[MenuPriceItem.Sharbat] = new SafePriceRange(20, 38);
 
-            _prices[MenuPriceItem.CuttingChai] = 15;
-            _prices[MenuPriceItem.KulhadChai] = 25;
+            _prices[MenuPriceItem.CuttingChai] = 20;
+            _prices[MenuPriceItem.KulhadChai] = 30;
             _prices[MenuPriceItem.BunMaska] = 35;
             _prices[MenuPriceItem.Samosa] = 20;
             _prices[MenuPriceItem.NimbuPaani] = 20;
@@ -75,6 +79,24 @@ namespace ChaiThela.Sprint1
         public int GetPrice(MenuPriceItem item)
         {
             return _prices.TryGetValue(item, out int price) ? price : 20;
+        }
+
+        public static int GetSpiceBonusINR(bool wantsElaichi, bool wantsKaliMirch, bool wantsGud)
+        {
+            int bonus = 0;
+            if (wantsElaichi) bonus += ElaichiBonusINR;
+            if (wantsKaliMirch) bonus += KaliMirchBonusINR;
+            if (wantsGud) bonus += GudBonusINR;
+            return bonus;
+        }
+
+        public int GetEffectiveOrderPrice(CustomerOrder order)
+        {
+            if (order == null) return 20;
+            MenuPriceItem baseItem = order.PreferredCup == CupType.Kulhad
+                ? MenuPriceItem.KulhadChai
+                : MenuPriceItem.CuttingChai;
+            return GetPrice(baseItem) + GetSpiceBonusINR(order.WantsElaichi, order.WantsKaliMirch, order.WantsGud);
         }
 
         public void SetPrice(MenuPriceItem item, int priceINR)
@@ -88,12 +110,9 @@ namespace ChaiThela.Sprint1
                 TriggerPriceShock(item, clamped, safe.MaxINR);
         }
 
-        /// <summary>
-        /// Safe price range scales up with stall cleanliness and overall attractiveness/reputation.
-        /// </summary>
         public SafePriceRange GetSafeRange(MenuPriceItem item)
         {
-            SafePriceRange baseRange = _baseRanges.TryGetValue(item, out var r) ? r : new SafePriceRange(15, 25);
+            SafePriceRange baseRange = _baseRanges.TryGetValue(item, out var r) ? r : new SafePriceRange(15, 28);
             float repFactor = 0.5f;
             float cleanFactor = 0.9f;
             if (EconomyDomain.Instance != null)
@@ -108,9 +127,6 @@ namespace ChaiThela.Sprint1
             return new SafePriceRange(min, max);
         }
 
-        /// <summary>
-        /// Overpricing above safe max drops customer arrivals sharply and triggers a price_shock reaction!
-        /// </summary>
         public float GetArrivalMultiplier()
         {
             float worstMultiplier = 1.0f;

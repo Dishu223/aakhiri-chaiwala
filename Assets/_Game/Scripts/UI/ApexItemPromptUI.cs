@@ -8,7 +8,7 @@ namespace ChaiThela.UI
     /// <summary>
     /// Apex Legends-inspired Item Inspection Card (#77) themed in "Chai Dusk" espresso/parchment/brass!
     /// Structure mirrors the uploaded reference:
-    /// - Top action keycap bar ([E] INTERACT  ·  [R] STACK  ·  [Q] PLACE)
+    /// - Top action keycap bar ([E] INTERACT  ·  [R] HAND/TOOL  ·  [Q] PLACE)
     /// - Left icon badge + bold Category accent stripe + bold Item Name + status tags
     /// - Bottom "Active Hand / Replace" bar showing what is currently equipped!
     /// </summary>
@@ -39,13 +39,25 @@ namespace ChaiThela.UI
             Instance = this;
         }
 
+        private bool _legacyPromptHidden;
+
         private void Start()
         {
             BuildCard();
             TrySubscribeInteractor();
+            SuppressLegacyPromptCard();
+        }
+
+        private void SuppressLegacyPromptCard()
+        {
+            if (_legacyPromptHidden) return;
             var pui = PrototypeUIController.Instance;
             if (pui != null && pui.PromptCard != null)
+            {
+                pui.PromptCard.SetActive(false);
                 pui.PromptCard = null;
+                _legacyPromptHidden = true;
+            }
         }
 
         private void TrySubscribeInteractor()
@@ -207,7 +219,7 @@ namespace ChaiThela.UI
             {
                 var h = PlayerInteractor.Instance.ActiveHeld;
                 string mutedHex = ColorUtility.ToHtmlStringRGB(GamePalette.UiParchmentDark);
-                _replaceText.text = h != null
+                _replaceText.text = h != null && !string.IsNullOrEmpty(h.PromptTitle)
                     ? $"ACTIVE HAND:  <color=#FFB830>{h.PromptTitle.ToUpperInvariant()}</color>"
                     : $"ACTIVE HAND:  <color=#{mutedHex}>EMPTY</color>";
             }
@@ -215,6 +227,7 @@ namespace ChaiThela.UI
 
         private void Update()
         {
+            if (!_legacyPromptHidden) SuppressLegacyPromptCard();
             if (!_subscribed) TrySubscribeInteractor();
             if (_cg == null || _card == null) return;
             float target = _visible ? 1f : 0f;

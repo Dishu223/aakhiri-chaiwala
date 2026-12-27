@@ -88,7 +88,7 @@ namespace ChaiThela.Systemic
                 if (trays[i] == null) continue;
                 EnsurePlaceable(trays[i].gameObject, "serving_tray",
                     ProductCategory.General, ItemSizeTier.Medium, 0.7f, new Vector2(0.36f, 0.26f),
-                    ensureGrabbable: true, displayName: "Serving Tray", toolKind: ToolKind.ServingTray);
+                    ensureGrabbable: true, displayName: "Serving Tray", toolKind: ToolKind.Tray);
             }
 
             // 6. All existing GrabbableItems (Jugs, Spoons, Ketli, Storeroom props, Display Cases, etc.)

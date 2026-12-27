@@ -12,12 +12,12 @@ namespace ChaiThela.Systemic
     [Flags]
     public enum SubstanceState
     {
-        None         = 0,
-        Liquid       = 1 << 0, // Water, Milk, Chai, Nimbu Paani, Juice
-        Paste        = 1 << 1, // Mint Chutney, Imli Chutney, Besan Batter
-        DryGranular  = 1 << 2, // Chai Patti, Sugar, Gud, Crushed Spices, Sev
-        BulkFood     = 1 << 3, // Poha, Chana, Maggi
-        DiscretePiece = 1 << 4 // Samosa, Bread Pakoda, Jalebi, Biscuit, Bun
+        None          = 0,
+        Liquid        = 1 << 0, // Water, Milk, Chai, Nimbu Paani, Juice
+        Paste         = 1 << 1, // Mint Chutney, Imli Chutney, Besan Batter
+        DryGranular   = 1 << 2, // Chai Patti, Sugar, Gud, Crushed Spices, Sev
+        BulkFood      = 1 << 3, // Poha, Chana, Maggi
+        DiscretePiece = 1 << 4  // Samosa, Bread Pakoda, Jalebi, Biscuit, Soda Bottle
     }
 
     [Flags]
@@ -54,6 +54,8 @@ namespace ChaiThela.Systemic
         public SubstanceState State = SubstanceState.Liquid;
         public SubstanceTag Tags = SubstanceTag.Drinkable;
         public Color VisualColor = new Color(0.56f, 0.77f, 0.84f, 0.85f);
+        [Tooltip("Pour viscosity multiplier: 0.5 = thin water, 1.0 = milk/chai, 2.4 = chutney/syrup.")]
+        public float Viscosity = 1.0f;
         [Tooltip("Weight per unit: kg/L for liquids, kg/kg for dry, kg/piece for discrete items.")]
         public float WeightPerUnitKg = 0.001f; // 1g per ml for water
         [Tooltip("Default transfer amount for one scoop/piece.")]
@@ -70,7 +72,7 @@ namespace ChaiThela.Systemic
         [Header("Economy & Street Appeal")]
         public int BasePriceINR = 10;
         public int WholesaleUnitCostINR = 4;
-        [Tooltip("Optional prefab for discrete food pieces (Samosa, Jalebi, Bread Pakoda).")]
+        [Tooltip("Optional prefab for discrete food pieces (Samosa, Jalebi, Bread Pakoda, Biscuit, Bottle).")]
         public GameObject PieceVisualPrefab;
     }
 
@@ -80,6 +82,8 @@ namespace ChaiThela.Systemic
     public static class SubstanceRegistry
     {
         private static readonly Dictionary<string, SubstanceData> _byId = new Dictionary<string, SubstanceData>(StringComparer.OrdinalIgnoreCase);
+
+        public static IEnumerable<SubstanceData> All => _byId.Values;
 
         public static void Register(SubstanceData data)
         {

@@ -31,6 +31,31 @@ namespace ChaiThela.Domain
         Perfect
     }
 
+    public enum PaymentMethod
+    {
+        Cash,
+        UPI
+    }
+
+public enum StallUpgradeId
+    {
+        ElaichiDabba,
+        KaliMirchDabba,
+        GudDabba,
+        ServingTray,
+        ExtraStools,
+        BrassBell
+    }
+
+    public enum DayPhase
+    {
+        DawnOpen,
+        MorningRush,
+        AfternoonLull,
+        EveningChaiRush,
+        NightClose
+    }
+
     public enum ThelaPaintScheme
     {
         ClassicRedTeak,
@@ -64,7 +89,11 @@ namespace ChaiThela.Domain
         Broom,
         WaterPipe,
         Litter,
-        Furniture
+        Furniture,
+        // Phase 2 additions appended at end to preserve serialized enum ints
+        Gamcha,
+        Channi,
+        Lighter
     }
 
     [Serializable]
@@ -75,9 +104,11 @@ namespace ChaiThela.Domain
         public string ShortLabel;
         public int PackCostINR;
         public int UnitsPerPack;
+        public string UnitLabel;
         public Color Tint;
+        public bool IsLiquidMl;
 
-        public IngredientCatalogEntry(IngredientId id, string name, string shortLabel, int cost, int units, Color tint)
+        public IngredientCatalogEntry(IngredientId id, string name, string shortLabel, int cost, int units, Color tint, string unitLabel = "units", bool isLiquidMl = false)
         {
             Id = id;
             DisplayName = name;
@@ -85,7 +116,51 @@ namespace ChaiThela.Domain
             PackCostINR = cost;
             UnitsPerPack = units;
             Tint = tint;
+            UnitLabel = unitLabel;
+            IsLiquidMl = isLiquidMl;
         }
+    }
+
+    [Serializable]
+    public struct ChaiScoreResult
+    {
+        public bool RecipeMatched;
+        public int Mismatches;
+        public BrewQuality Quality;
+        public bool IsStrained;
+        public float CupCleanliness;
+        public float PatienceRatio;
+        public int BasePriceINR;
+        public int QualityBonusINR;
+        public int StrainDeltaINR;
+        public int PatienceBonusINR;
+        public int EnvironmentBonusINR;
+        public int FinalPayINR;
+        public int TipINR;
+        public float ReputationDelta;
+        public PaymentMethod Method;
+        public string ReactionLine;
+        public bool IsNegative;
+
+        public int TotalCollectedINR => FinalPayINR + TipINR;
+    }
+
+    [Serializable]
+    public struct DailyHisabReport
+    {
+        public int Day;
+        public int CupsServed;
+        public int PerfectKadakCups;
+        public int UnstrainedCups;
+        public int AngryWalkouts;
+        public int GrossSalesINR;
+        public int TipsINR;
+        public int RestockSpendINR;
+        public int RentINR;
+        public int NetProfitINR;
+        public float ReputationDelta;
+        public float ReputationTotal;
+        public int CashInHandINR;
     }
 
     [Serializable]
@@ -104,6 +179,7 @@ namespace ChaiThela.Domain
         public float PatienceSeconds;
         public float RemainingSeconds;
         public bool IsSeated;
+        public PaymentMethod PreferredPayment = PaymentMethod.Cash;
 
         public string GetCompactTags()
         {
@@ -143,7 +219,7 @@ namespace ChaiThela.Domain
             if (WantsAdrak && adrak < 1) mismatches += 1;
             if (WantsElaichi && elaichi < 1) mismatches += 1;
             if (WantsKaliMirch && kali < 1) mismatches += 1;
-            if (cupUsed != PreferredCup && PreferredCup == CupType.Kulhad) mismatches += 1;
+            if (cupUsed != PreferredCup) mismatches += (PreferredCup == CupType.Kulhad ? 2 : 1);
 
             return mismatches == 0;
         }
@@ -155,5 +231,55 @@ namespace ChaiThela.Domain
         public BrewQuality Quality;
         public int ServingsRemaining;
         public string Summary;
+    }
+
+    [Serializable]
+    public class CupCatalogEntry
+    {
+        public CupType Type;
+        public string DisplayName;
+        public int PackCostINR;
+        public int UnitsPerPack;
+
+        public CupCatalogEntry(CupType type, string displayName, int packCostINR, int unitsPerPack)
+        {
+            Type = type;
+            DisplayName = displayName;
+            PackCostINR = packCostINR;
+            UnitsPerPack = unitsPerPack;
+        }
+    }
+
+    [Serializable]
+    public class StallUpgradeEntry
+    {
+        public StallUpgradeId Id;
+        public string DisplayName;
+        public string ShortLabel;
+        public string Description;
+        public int CostINR;
+        public int OrderBonusINR;
+        public bool UnlocksIngredient;
+        public IngredientId UnlockedIngredient;
+
+        public StallUpgradeEntry(
+            StallUpgradeId id,
+            string displayName,
+            string shortLabel,
+            string description,
+            int costINR,
+            int orderBonusINR = 0,
+            bool unlocksIngredient = false,
+            IngredientId unlockedIngredient = IngredientId.Water)
+        {
+            Id = id;
+            DisplayName = displayName;
+            ShortLabel = shortLabel;
+            Description = description;
+            CostINR = costINR;
+            OrderBonusINR = orderBonusINR;
+            UnlocksIngredient = unlocksIngredient;
+            UnlockedIngredient = unlockedIngredient;
+        }
     }
 }

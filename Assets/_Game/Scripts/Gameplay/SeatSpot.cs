@@ -5,9 +5,8 @@ namespace ChaiThela.Gameplay
 {
     /// <summary>
     /// Marks a Plastic Stool, Folding Chair, or Bench as a valid customer seat.
-    /// Strict ground & upright placement checks guarantee customers NEVER sit in midair
-    /// or on a tipped/held stool — and knocking a seat out from under someone makes them fall & flee!
-    /// Optimized: caches GrabbableItem in Awake() and uses sqrMagnitude in FindNearestFree().
+    /// Strict single-occupant + 0.85m proximity exclusion guarantees 2 people NEVER sit on the same spot
+    /// (even if two stools/chairs are placed right next to or on top of each other).
     /// </summary>
     public class SeatSpot : MonoBehaviour
     {
@@ -15,14 +14,7 @@ namespace ChaiThela.Gameplay
 
         public float SeatHeight = 0.42f;
         public CustomerAgent Occupant { get; private set; }
-        public bool IsAvailable => Occupant == null && IsValidlyPlaced();
-
-        private GrabbableItem _grabbable;
-
-        private void Awake()
-        {
-            _grabbable = GetComponent<GrabbableItem>();
-        }
+        public bool IsAvailable => Occupant == null && IsValidlyPlaced() && !HasNearbyOccupiedSeat(null);
 
         private void OnEnable()
         {
@@ -38,18 +30,36 @@ namespace ChaiThela.Gameplay
 
         public bool IsValidlyPlaced()
         {
-            if (_grabbable != null && _grabbable.IsHeld) return false;
-            // Must be upright (not tipped sideways or upside down!)
+            var g = GetComponent<GrabbableItem>();
+            if (g != null && g.IsHeld) return false;
             if (Vector3.Dot(transform.up, Vector3.up) < 0.85f) return false;
-            // Must be resting cleanly near sidewalk/road level (never floating in midair or atop thela!)
             if (transform.position.y > 0.38f || transform.position.y < -0.15f) return false;
             return true;
         }
 
+        /// <summary>
+        /// Prevents 2 customers from sitting on top of each other if two SeatSpots overlap or sit within 0.85m.
+        /// </summary>
+        public bool HasNearbyOccupiedSeat(CustomerAgent requester)
+        {
+            Vector2 myXZ = new Vector2(transform.position.x, transform.position.z);
+            for (int i = 0; i < AllSeats.Count; i++)
+            {
+                var other = AllSeats[i];
+                if (other == null || other == this) continue;
+                if (other.Occupant == null || other.Occupant == requester) continue;
+                Vector2 otherXZ = new Vector2(other.transform.position.x, other.transform.position.z);
+                if (Vector2.Distance(myXZ, otherXZ) < 0.85f)
+                    return true;
+            }
+            return false;
+        }
+
         public bool TryClaim(CustomerAgent cust)
         {
-            if (!IsValidlyPlaced()) return false;
+            if (cust == null || !IsValidlyPlaced()) return false;
             if (Occupant != null && Occupant != cust) return false;
+            if (HasNearbyOccupiedSeat(cust)) return false;
             Occupant = cust;
             return true;
         }
@@ -69,18 +79,19 @@ namespace ChaiThela.Gameplay
 
         public Vector3 GetSitWorldPos() => transform.position + Vector3.up * SeatHeight;
 
-        public static SeatSpot FindNearestFree(Vector3 nearPos, float maxDist)
+        public static SeatSpot FindNearestFree(Vector3 nearPos, float maxDist, CustomerAgent requester = null)
         {
             SeatSpot best = null;
-            float bestDSqr = maxDist * maxDist;
+            float bestD = maxDist;
             for (int i = 0; i < AllSeats.Count; i++)
             {
                 var s = AllSeats[i];
-                if (s == null || !s.IsAvailable) continue;
-                float dSqr = (s.transform.position - nearPos).sqrMagnitude;
-                if (dSqr < bestDSqr)
+                if (s == null || s.Occupant != null || !s.IsValidlyPlaced() || s.HasNearbyOccupiedSeat(requester))
+                    continue;
+                float d = Vector3.Distance(s.transform.position, nearPos);
+                if (d < bestD)
                 {
-                    bestDSqr = dSqr;
+                    bestD = d;
                     best = s;
                 }
             }

@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.AI;
 using ChaiThela.Core;
@@ -19,7 +20,21 @@ namespace ChaiThela.Gameplay
         public CustomerOrder Order { get; private set; }
         public CustomerState State { get; private set; } = CustomerState.Approaching;
 
+        // Instance event (kept for backward compatibility)
         public event Action<CustomerAgent> OnOrderClosed;
+
+        // Static C# hooks for Agent 6 (Juice / VFX / Audio)
+        public static event Action<CustomerAgent, ChaiScoreResult> OnCustomerServed;
+        public static event Action<CustomerAgent, int, PaymentMethod> OnPaymentReceived;
+        public static event Action<CustomerAgent, string> OnCustomerAngry;
+
+        // Optional cached reflection handles so CustomerAgent reads CupItem.IsStrained / CupCleanliness
+        // cleanly even before Phase 1/2 adds those 1-line properties to CupItem.cs!
+        private static bool _cupPropsChecked;
+        private static PropertyInfo _cupIsStrainedProp;
+        private static FieldInfo _cupIsStrainedField;
+        private static PropertyInfo _cupCleanlinessProp;
+        private static FieldInfo _cupCleanlinessField;
 
         private NavMeshAgent _agent;
         private Vector3 _waitSpot;
@@ -33,9 +48,12 @@ namespace ChaiThela.Gameplay
         private bool _isSeated;
         private float _fallTimer;
         private bool _fallingToFlee;
-        private float _approachTotalTime;
-        private float _approachStuckTimer;
-        private Vector3 _lastApproachCheckPos;
+        private GameObject _heldCupVisual;
+        private GameObject _heldCupLiquid;
+        private static Material _matCupKulhad;
+        private static Material _matCupGlass;
+        private static Material _matCupPaper;
+        private static Material _matCupChai;
 
         private HumanoidProceduralRig GetRig()
         {
@@ -48,7 +66,8 @@ namespace ChaiThela.Gameplay
             get
             {
                 if (State != CustomerState.WaitingOrder || Order == null) return "Passerby";
-                return $"{Order.CustomerName} wants {Order.GetCompactTags()}";
+                string payHint = Order.PreferredPayment == PaymentMethod.UPI ? "UPI" : "Cash";
+                return $"{Order.CustomerName} wants {Order.GetCompactTags()} ({payHint})";
             }
         }
 
@@ -82,7 +101,7 @@ namespace ChaiThela.Gameplay
             // Try claiming a nearby stool/chair so customers sit naturally!
             if (ThelaController.Instance != null)
             {
-                var seat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 7.5f);
+                var seat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 5.2f);
                 if (seat != null && seat.TryClaim(this))
                 {
                     _claimedSeat = seat;
@@ -98,15 +117,9 @@ namespace ChaiThela.Gameplay
             _agent.height = 1.72f;
             _agent.stoppingDistance = 0.25f;
 
-            if (!_agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit warpHit, 10f, NavMesh.AllAreas))
-                _agent.Warp(warpHit.position);
-
             if (_agent.isOnNavMesh)
                 _agent.SetDestination(_waitSpot);
 
-            _approachTotalTime = 0f;
-            _approachStuckTimer = 0f;
-            _lastApproachCheckPos = transform.position;
             State = CustomerState.Approaching;
         }
 
@@ -150,13 +163,21 @@ namespace ChaiThela.Gameplay
 
         public void ForceFlee()
         {
+            ReleaseDrinkCup();
             ReleaseSeat();
             State = CustomerState.Leaving;
             OnOrderClosed?.Invoke(this);
         }
 
+        public void ForceDismissGracefully()
+        {
+            if (State == CustomerState.Leaving) return;
+            LeaveStall();
+        }
+
         public void KnockOffSeat(Vector3 fromPos)
         {
+            ReleaseDrinkCup();
             _claimedSeat = null;
             _isSeated = false;
             if (Order != null) Order.IsSeated = false;
@@ -172,12 +193,13 @@ namespace ChaiThela.Gameplay
             }
             State = CustomerState.Leaving;
             OnOrderClosed?.Invoke(this);
+            OnCustomerAngry?.Invoke(this, "Seat pulled out!");
+            EconomyDomain.Instance?.RecordAngryWalkout(Order?.CustomerName ?? "Customer");
 
             _fallingToFlee = true;
             _fallTimer = 0.55f;
             Audio.ProceduralAudioBank.Instance?.PlaySlapHit();
             UI.GameJuiceFX.Instance?.Shake(0.045f, 0.14f);
-            UI.GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.26f, 0.28f);
             UI.GameJuiceFX.Instance?.SpawnFloatingText("THUD!", GamePalette.UiVermilion, null, 26);
             EconomyDomain.Instance?.RaiseToast($"{Order?.CustomerName ?? "Customer"}: \"Arey! Meri kursi kheench li!\"", GamePalette.UiVermilion);
 
@@ -206,83 +228,237 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        private void ServeCup(CupItem cup, PlayerInteractor interactor)
+        private static void EnsureCupStrainHandlesCached()
+        {
+            if (_cupPropsChecked) return;
+            _cupPropsChecked = true;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase;
+            var t = typeof(CupItem);
+            _cupIsStrainedProp = t.GetProperty("IsStrained", flags) ?? t.GetProperty("isStrained", flags);
+            _cupIsStrainedField = t.GetField("IsStrained", flags) ?? t.GetField("isStrained", flags);
+            _cupCleanlinessProp = t.GetProperty("CupCleanliness", flags) ?? t.GetProperty("cupCleanliness", flags);
+            _cupCleanlinessField = t.GetField("CupCleanliness", flags) ?? t.GetField("cupCleanliness", flags);
+        }
+
+        private static void ReadCupStrainState(CupItem cup, out bool isStrained, out float cleanliness)
+        {
+            isStrained = true;
+            cleanliness = 1f;
+            if (cup == null) return;
+
+            EnsureCupStrainHandlesCached();
+            if (_cupIsStrainedProp != null && _cupIsStrainedProp.PropertyType == typeof(bool))
+                isStrained = (bool)_cupIsStrainedProp.GetValue(cup);
+            else if (_cupIsStrainedField != null && _cupIsStrainedField.FieldType == typeof(bool))
+                isStrained = (bool)_cupIsStrainedField.GetValue(cup);
+
+            if (_cupCleanlinessProp != null && _cupCleanlinessProp.PropertyType == typeof(float))
+                cleanliness = Mathf.Clamp01((float)_cupCleanlinessProp.GetValue(cup));
+            else if (_cupCleanlinessField != null && _cupCleanlinessField.FieldType == typeof(float))
+                cleanliness = Mathf.Clamp01((float)_cupCleanlinessField.GetValue(cup));
+        }
+
+        public ChaiScoreResult EvaluateCup(CupItem cup)
         {
             bool exact = Order.MatchesBrew(cup.BrewIngredients, cup.Type, out int mismatches);
+            ReadCupStrainState(cup, out bool isStrained, out float cupCleanliness);
+            float timeRatio = Mathf.Clamp01(Order.RemainingSeconds / Mathf.Max(1f, Order.PatienceSeconds));
+
+            float stallClean = (EconomyDomain.Instance?.CleanlinessPercent ?? 80f) / 100f;
+            float cosmeticBonus = (EconomyDomain.Instance?.CosmeticAppealScore ?? 20f) / 100f;
+
+            var score = new ChaiScoreResult
+            {
+                RecipeMatched = exact,
+                Mismatches = mismatches,
+                Quality = cup.Quality,
+                IsStrained = isStrained,
+                CupCleanliness = cupCleanliness,
+                PatienceRatio = timeRatio,
+                BasePriceINR = Order.BasePriceINR,
+                Method = Order.PreferredPayment
+            };
+
             int pay = Order.BasePriceINR;
             int tip = 0;
+            float repDelta = 0f;
 
-            bool isBadServe = cup.Quality == BrewQuality.Bad || mismatches >= 3;
-            bool isPerfectServe = false;
-
-            if (isBadServe)
+            if (cup.Quality == BrewQuality.Bad || cup.Quality == BrewQuality.None || mismatches >= 3)
             {
                 pay = Mathf.Max(5, Mathf.RoundToInt(pay * 0.5f));
-                ProceduralAudioBank.Instance?.PlayBad();
-                UI.GameJuiceFX.Instance?.ResetCombo();
-                UI.GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.30f, 0.34f);
-                UI.GameJuiceFX.Instance?.Shake(0.032f, 0.14f);
-                EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName}: \"Thoda watery hai...\" (₹{pay})", GamePalette.UiVermilion);
+                tip = 0;
+                repDelta = -1.5f;
+                score.IsNegative = true;
+                score.ReactionLine = !isStrained
+                    ? DialogueDatabase.GetReaction("unstrained_chai", "Arre bhai, patti muh mein aa gayi!")
+                    : DialogueDatabase.GetReaction("burnt_or_bad", "Thoda watery hai yaar...");
             }
             else
             {
-                float cleanBonus = (EconomyDomain.Instance?.CleanlinessPercent ?? 80f) / 100f;
-                float cosmeticBonus = (EconomyDomain.Instance?.CosmeticAppealScore ?? 20f) / 100f;
-                float timeRatio = Mathf.Clamp01(Order.RemainingSeconds / Mathf.Max(1f, Order.PatienceSeconds));
+                // 1) Brew quality bonus
+                if (cup.Quality == BrewQuality.Perfect)
+                    score.QualityBonusINR = exact ? 10 : 5;
+                else if (cup.Quality == BrewQuality.Good && exact)
+                    score.QualityBonusINR = 4;
 
-                if (cup.Quality == BrewQuality.Perfect) tip += exact ? 10 : 5;
-                else if (cup.Quality == BrewQuality.Good && exact) tip += 4;
-                if (timeRatio > 0.55f) tip += 3;
-                if (cleanBonus > 0.78f) tip += 2;
-                if (cosmeticBonus > 0.55f) tip += 2;
-
-                isPerfectServe = (cup.Quality == BrewQuality.Perfect && exact) || tip >= 10;
-                if (isPerfectServe)
-                    ProceduralAudioBank.Instance?.PlayPerfect();
+                // 2) Straining / Channi bonus & penalty
+                if (isStrained)
+                {
+                    if (cupCleanliness >= 0.90f)
+                    {
+                        score.StrainDeltaINR = 4; // spotless strained bonus
+                        repDelta += 0.5f;
+                    }
+                    else if (cupCleanliness >= 0.70f)
+                    {
+                        score.StrainDeltaINR = 2;
+                    }
+                }
                 else
-                    ProceduralAudioBank.Instance?.PlayCoin();
+                {
+                    // Funny Hinglish penalty for unstrained tea with floating patti!
+                    score.StrainDeltaINR = -4;
+                    repDelta -= 0.5f;
+                    score.IsNegative = true;
+                }
+
+                // 3) Patience / Wait-time bonus
+                if (timeRatio > 0.60f) score.PatienceBonusINR = 3;
+                else if (timeRatio > 0.35f) score.PatienceBonusINR = 1;
+
+                // 4) Environment bonus (stall cleanliness + cosmetics)
+                if (stallClean > 0.78f) score.EnvironmentBonusINR += 2;
+                if (cosmeticBonus > 0.55f) score.EnvironmentBonusINR += 2;
+
+                tip = Mathf.Max(0, score.QualityBonusINR + score.StrainDeltaINR + score.PatienceBonusINR + score.EnvironmentBonusINR);
+
+                // Reputation delta
+                if (exact && cup.Quality == BrewQuality.Perfect) repDelta += 1.5f;
+                else if (exact && cup.Quality == BrewQuality.Good) repDelta += 0.6f;
+                else if (!exact) repDelta -= 0.4f;
+
+                // Reaction line selection
+                if (!isStrained)
+                {
+                    score.ReactionLine = DialogueDatabase.GetReaction("unstrained_chai", "Arre bhai, patti muh mein aa gayi!");
+                }
+                else if (!exact && mismatches >= 1)
+                {
+                    score.ReactionLine = DialogueDatabase.GetReaction("wrong_recipe", "Order kuch aur tha bhaiya, par chalo pee leta hoon.");
+                }
+                else if (cup.Quality == BrewQuality.Perfect)
+                {
+                    score.ReactionLine = DialogueDatabase.GetReaction("perfect_kadak", "Arre waah! Ekdum kadak chai!");
+                }
+                else
+                {
+                    score.ReactionLine = DialogueDatabase.GetReaction("good_chai", "Badiya chai hai bhaiya!");
+                }
             }
 
-            EconomyDomain.Instance?.RecordSale(pay, tip, $"{Order.CustomerName}");
-            ProceduralAudioBank.Instance?.PlayCashCascade();
-            Vector3 fxPos = transform.position + Vector3.up * 1.45f;
-            if (!isBadServe)
+            score.FinalPayINR = pay;
+            score.TipINR = tip;
+            score.ReputationDelta = repDelta;
+            return score;
+        }
+
+        private void ServeCup(CupItem cup, PlayerInteractor interactor)
+        {
+            var result = EvaluateCup(cup);
+
+            if (result.IsNegative)
             {
-                UI.GameJuiceFX.Instance?.RegisterServe(isPerfectServe, fxPos);
+                ProceduralAudioBank.Instance?.PlayBad();
+                OnCustomerAngry?.Invoke(this, result.ReactionLine);
             }
-            UI.GameJuiceFX.Instance?.SpawnFloatingText(tip > 0 ? $"+₹{pay}  (+₹{tip} TIP!)" : $"+₹{pay}", tip >= 8 ? GamePalette.Marigold : GamePalette.MintFresh, new Vector2(0, 65), tip >= 8 ? 28 : 24);
+            else if (result.Quality == BrewQuality.Perfect && result.RecipeMatched)
+            {
+                ProceduralAudioBank.Instance?.PlayPerfect();
+            }
+            else
+            {
+                ProceduralAudioBank.Instance?.PlayCoin();
+            }
+
+            EconomyDomain.Instance?.RecordSale(
+                result.FinalPayINR,
+                result.TipINR,
+                Order.CustomerName,
+                result.Method,
+                result.Quality,
+                result.IsStrained,
+                result.ReputationDelta);
+
+            OnCustomerServed?.Invoke(this, result);
+            OnPaymentReceived?.Invoke(this, result.TotalCollectedINR, result.Method);
+
+            if (result.Method == PaymentMethod.Cash)
+                ProceduralAudioBank.Instance?.PlayCashCascade();
+
+            string payTag = result.Method == PaymentMethod.UPI ? "UPI" : "CASH";
+            string floatMsg = result.TipINR > 0
+                ? $"+₹{result.FinalPayINR} (+₹{result.TipINR} TIP!) [{payTag}]"
+                : $"+₹{result.FinalPayINR} [{payTag}]";
+
+            UI.GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 1.45f);
+            UI.GameJuiceFX.Instance?.SpawnFloatingText(
+                floatMsg,
+                result.IsNegative ? GamePalette.UiVermilion : (result.TipINR >= 8 ? GamePalette.Marigold : GamePalette.MintFresh),
+                new Vector2(0, 65),
+                result.TipINR >= 8 ? 28 : 24);
+
+            if (result.TipINR >= 8) UI.GameJuiceFX.Instance?.Shake(0.03f, 0.14f);
+
+            string toastColorHex = result.IsNegative ? "bad" : "good";
+            EconomyDomain.Instance?.RaiseToast(
+                $"{Order.CustomerName}: \"{result.ReactionLine}\"",
+                toastColorHex == "bad" ? GamePalette.UiVermilion : GamePalette.UiSage);
+
             if (interactor != null)
                 interactor.ConsumeActiveHeld();
 
-            StartCoroutine(SipAndReturnRoutine(cup.Type));
+            StartCoroutine(SipAndReturnRoutine(cup.Type, result.ReactionLine));
         }
 
-        private System.Collections.IEnumerator SipAndReturnRoutine(CupType servedType)
+        private System.Collections.IEnumerator SipAndReturnRoutine(CupType servedType, string reactionLine = null)
         {
             // Stay and enjoy the chai for 5.5 seconds before returning glass/trash!
             OnOrderClosed?.Invoke(this);
             State = CustomerState.Leaving;
-            UI.SpeechBubble.Show(transform, "Ah, ekdum kadak!", 2.8f, 2.35f);
+            string bubbleText = string.IsNullOrEmpty(reactionLine)
+                ? DialogueDatabase.GetReaction("perfect_kadak", "Ah, ekdum kadak!")
+                : reactionLine;
+            UI.SpeechBubble.Show(transform, bubbleText, 3.2f, 2.35f);
 
             var sipRig = GetRig();
+            SpawnDrinkCup(servedType, sipRig);
             if (sipRig != null) sipRig.IsDrinking = true;
             float sipTime = 5.5f;
             float elapsed = 0f;
             while (elapsed < sipTime)
             {
                 elapsed += Time.deltaTime;
+                if (_heldCupLiquid != null)
+                {
+                    float drain = Mathf.Clamp01(1f - (elapsed / (sipTime * 0.85f)));
+                    Vector3 ls = _heldCupLiquid.transform.localScale;
+                    ls.y = Mathf.Max(0.002f, 0.022f * drain);
+                    _heldCupLiquid.transform.localScale = ls;
+                    if (drain <= 0.04f) _heldCupLiquid.SetActive(false);
+                }
                 if (sipRig == null && _visualRoot != null)
                     _visualRoot.localEulerAngles = new Vector3(Mathf.Sin(elapsed * 2.2f) * 3.5f, 0f, 0f);
                 yield return null;
             }
             if (sipRig != null) { sipRig.IsDrinking = false; sipRig.IsSeated = false; }
+            if (_heldCupLiquid != null) _heldCupLiquid.SetActive(false);
             if (_visualRoot != null) _visualRoot.localEulerAngles = Vector3.zero;
             ReleaseSeat();
 
             // Walk to UsedGlassCrate (reusable glass) or Dustbin (disposable cup)
             Vector3 dropGoal = Vector3.zero;
             bool hasCrate = servedType == CupType.CuttingGlass && Sprint1.UsedGlassCrate.Instance != null;
-            var bin = FindAnyObjectByType<DustbinInteract>();
+            var bin = FindDustbin();
 
             if (hasCrate)
                 dropGoal = Sprint1.UsedGlassCrate.Instance.transform.position;
@@ -299,6 +475,7 @@ namespace ChaiThela.Gameplay
                     walkWait -= Time.deltaTime;
                     yield return null;
                 }
+                ReleaseDrinkCup();
                 if (hasCrate && Sprint1.UsedGlassCrate.Instance != null)
                     Sprint1.UsedGlassCrate.Instance.DepositDirtyGlass();
                 else if (servedType == CupType.Paper && UnityEngine.Random.value < 0.25f)
@@ -308,23 +485,114 @@ namespace ChaiThela.Gameplay
             LeaveStall();
         }
 
+        private void SpawnDrinkCup(CupType type, HumanoidProceduralRig rig)
+        {
+            ReleaseDrinkCup();
+            GameObject cupGo = new GameObject($"NPC_HeldCup_{type}");
+
+            // Cup body scaled cleanly to real-world metric size (7-9 cm tall)
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            body.name = "CupBody";
+            body.transform.SetParent(cupGo.transform, false);
+            Collider bodyCol = body.GetComponent<Collider>();
+            if (bodyCol != null) Destroy(bodyCol);
+
+            Color cupCol = type == CupType.Kulhad
+                ? new Color(0.70f, 0.38f, 0.22f, 1f)
+                : (type == CupType.CuttingGlass ? new Color(0.84f, 0.92f, 0.96f, 0.55f) : new Color(0.95f, 0.92f, 0.86f, 1f));
+            float h = type == CupType.CuttingGlass ? 0.088f : 0.074f;
+            float r = type == CupType.CuttingGlass ? 0.056f : 0.062f;
+            body.transform.localPosition = new Vector3(0f, h * 0.5f, 0f);
+            body.transform.localScale = new Vector3(r, h * 0.5f, r);
+
+            Renderer bodyRend = body.GetComponent<Renderer>();
+            if (bodyRend != null)
+            {
+                if (type == CupType.CuttingGlass)
+                {
+                    if (_matCupGlass == null) _matCupGlass = GamePalette.MakeLitTransparent("Mat_NPCCup_CuttingGlass", cupCol);
+                    bodyRend.sharedMaterial = _matCupGlass;
+                }
+                else if (type == CupType.Kulhad)
+                {
+                    if (_matCupKulhad == null) _matCupKulhad = GamePalette.MakeToon("Mat_NPCCup_Kulhad", cupCol, 0.25f, 0.1f, 0f);
+                    bodyRend.sharedMaterial = _matCupKulhad;
+                }
+                else
+                {
+                    if (_matCupPaper == null) _matCupPaper = GamePalette.MakeToon("Mat_NPCCup_Paper", cupCol, 0.25f, 0.1f, 0f);
+                    bodyRend.sharedMaterial = _matCupPaper;
+                }
+            }
+
+            // Visible chai liquid inside cup
+            GameObject liq = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            liq.name = "CupChai";
+            liq.transform.SetParent(cupGo.transform, false);
+            Collider liqCol = liq.GetComponent<Collider>();
+            if (liqCol != null) Destroy(liqCol);
+            liq.transform.localPosition = new Vector3(0f, h * 0.62f, 0f);
+            liq.transform.localScale = new Vector3(r * 0.86f, 0.022f, r * 0.86f);
+            Renderer liqRend = liq.GetComponent<Renderer>();
+            if (liqRend != null)
+            {
+                if (_matCupChai == null) _matCupChai = GamePalette.MakeToon("Mat_NPCCupChai", new Color(0.68f, 0.35f, 0.14f, 1f), 0.72f, 0.25f, 0f);
+                liqRend.sharedMaterial = _matCupChai;
+            }
+
+            _heldCupVisual = cupGo;
+            _heldCupLiquid = liq;
+
+            if (rig != null)
+            {
+                rig.AttachDrinkCup(cupGo);
+            }
+            else
+            {
+                cupGo.transform.SetParent(transform, false);
+                cupGo.transform.localPosition = new Vector3(0.18f, 1.25f, 0.28f);
+            }
+        }
+
+        private void ReleaseDrinkCup()
+        {
+            var rig = GetRig();
+            if (rig != null) rig.DetachDrinkCup();
+            if (_heldCupVisual != null)
+            {
+                Destroy(_heldCupVisual);
+                _heldCupVisual = null;
+            }
+            _heldCupLiquid = null;
+        }
+
+        private static DustbinInteract FindDustbin()
+        {
+#if UNITY_6000_4_OR_NEWER
+            return FindAnyObjectByType<DustbinInteract>();
+#else
+            return FindAnyObjectByType<DustbinInteract>();
+#endif
+        }
+
         /// <summary>
         /// Used by Chhotu Pourer automation so customers still sip (5.5s) and return glasses/trash!
         /// </summary>
         public void ForceSatisfiedLeave()
         {
-            ServeByChhotu(Order != null ? Order.PreferredCup : CupType.Paper);
+            ServeByChhotu(Order != null ? Order.PreferredCup : CupType.CuttingGlass);
         }
 
         public void ServeByChhotu(CupType servedType)
         {
             if (State == CustomerState.Leaving) return;
             UI.GameJuiceFX.Instance?.BurstGoldAt(transform.position + Vector3.up * 1.45f);
-            StartCoroutine(SipAndReturnRoutine(servedType));
+            StartCoroutine(SipAndReturnRoutine(servedType, DialogueDatabase.GetReaction("good_chai")));
         }
 
         private void LeaveStall()
         {
+            ReleaseDrinkCup();
             ReleaseSeat();
             State = CustomerState.Leaving;
             OnOrderClosed?.Invoke(this);
@@ -335,7 +603,7 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        private void OnDestroy() => ReleaseSeat();
+        private void OnDestroy() { ReleaseDrinkCup(); ReleaseSeat(); }
 
         private void Update()
         {
@@ -365,7 +633,7 @@ namespace ChaiThela.Gameplay
             // Also re-scan for a newly placed valid seat if standing while waiting!
             if (!_isSeated && _claimedSeat == null && State == CustomerState.WaitingOrder && ThelaController.Instance != null)
             {
-                var openSeat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 7.5f);
+                var openSeat = SeatSpot.FindNearestFree(ThelaController.Instance.transform.position, 5.2f);
                 if (openSeat != null && openSeat.TryClaim(this))
                 {
                     _claimedSeat = openSeat;
@@ -386,13 +654,16 @@ namespace ChaiThela.Gameplay
                     Order.RemainingSeconds -= Time.deltaTime;
                     if (Order.RemainingSeconds <= 0f)
                     {
-                        UI.GameJuiceFX.Instance?.ResetCombo();
-                        UI.GameJuiceFX.Instance?.PulseEdgeFlash(GamePalette.UiVermilion, 0.24f, 0.32f);
+                        string leaveLine = DialogueDatabase.GetReaction("impatient_leave", "Bahut der ho gayi, main ja raha hoon!");
+                        UI.SpeechBubble.Show(transform, leaveLine, 2.8f, 2.35f);
                         EconomyDomain.Instance?.RaiseToast($"{Order.CustomerName} left impatiently!", GamePalette.UiVermilion);
+                        EconomyDomain.Instance?.RecordAngryWalkout(Order.CustomerName);
+                        OnCustomerAngry?.Invoke(this, leaveLine);
                         LeaveStall();
                     }
                 }
             }
+
             if (ThelaController.Instance != null && (State == CustomerState.Approaching || State == CustomerState.WaitingOrder))
             {
                 Vector3 stallPos = ThelaController.Instance.transform.position;
@@ -435,7 +706,6 @@ namespace ChaiThela.Gameplay
                     }
                     else
                     {
-                        // Never allow anyone to stay seated in mid-air without a valid seat right beneath them!
                         ReleaseSeat();
                         State = CustomerState.Approaching;
                     }
@@ -473,54 +743,10 @@ namespace ChaiThela.Gameplay
 
             if (State == CustomerState.Approaching)
             {
-                _approachTotalTime += Time.deltaTime;
-                _approachStuckTimer += Time.deltaTime;
-
                 Vector2 myXZ = new Vector2(transform.position.x, transform.position.z);
                 Vector2 goalXZ = new Vector2(_waitSpot.x, _waitSpot.z);
                 float horizDist = Vector2.Distance(myXZ, goalXZ);
-
-                // Stuck-approach watchdog: guarantees no customer ever stays stuck in COMING!
-                bool forceArrive = false;
-                if (_approachStuckTimer >= 2.0f)
-                {
-                    float moved = Vector3.Distance(transform.position, _lastApproachCheckPos);
-                    _lastApproachCheckPos = transform.position;
-                    _approachStuckTimer = 0f;
-
-                    if (moved < 0.14f)
-                    {
-                        if (horizDist <= 2.6f || _approachTotalTime >= 8.5f)
-                        {
-                            // Close enough or blocked too long: step cleanly to target/seat
-                            if (horizDist > 1.25f)
-                            {
-                                Vector3 targetPos = _claimedSeat != null && _claimedSeat.IsValidlyPlaced()
-                                    ? _claimedSeat.transform.position : _waitSpot;
-                                if (_agent != null && _agent.enabled && NavMesh.SamplePosition(targetPos, out NavMeshHit snapHit, 3f, NavMesh.AllAreas))
-                                    _agent.Warp(snapHit.position);
-                                else
-                                    transform.position = new Vector3(targetPos.x, transform.position.y, targetPos.z);
-                            }
-                            forceArrive = true;
-                        }
-                        else if (_agent != null)
-                        {
-                            if (!_agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit fixHit, 10f, NavMesh.AllAreas))
-                                _agent.Warp(fixHit.position);
-                            if (_agent.isOnNavMesh)
-                            {
-                                _agent.isStopped = false;
-                                if (NavMesh.SamplePosition(_waitSpot, out NavMeshHit destHit, 4f, NavMesh.AllAreas))
-                                    _agent.SetDestination(destHit.position);
-                                else
-                                    _agent.SetDestination(_waitSpot);
-                            }
-                        }
-                    }
-                }
-
-                if (horizDist <= 1.08f || forceArrive)
+                if (horizDist <= 0.78f)
                 {
                     State = CustomerState.WaitingOrder;
                     if (_agent != null && _agent.enabled && _agent.isOnNavMesh) _agent.isStopped = true;
@@ -528,7 +754,7 @@ namespace ChaiThela.Gameplay
                     if (_claimedSeat != null && _claimedSeat.IsValidlyPlaced())
                     {
                         Vector2 seatXZ = new Vector2(_claimedSeat.transform.position.x, _claimedSeat.transform.position.z);
-                        if (Vector2.Distance(myXZ, seatXZ) <= 1.45f || forceArrive)
+                        if (Vector2.Distance(myXZ, seatXZ) <= 0.95f)
                         {
                             if (_agent != null && _agent.enabled) _agent.enabled = false;
                             transform.position = new Vector3(_claimedSeat.transform.position.x, transform.position.y, _claimedSeat.transform.position.z);
@@ -577,17 +803,13 @@ namespace ChaiThela.Gameplay
 
             if (seated)
             {
-                // Adjust body slightly down so hips rest cleanly ON top of stool/chair seat (0.42m..0.46m)!
                 _visualRoot.localPosition = new Vector3(0f, -0.26f + Mathf.Sin(Time.time * 2.0f) * 0.008f, -0.02f);
                 _visualRoot.localEulerAngles = Vector3.zero;
 
-                // Horizontal thighs resting forward on seat (shortened scale!)
                 if (lLeg != null) { lLeg.localPosition = new Vector3(-0.105f, 0.72f, 0.14f); lLeg.localScale = new Vector3(0.135f, 0.21f, 0.135f); lLeg.localEulerAngles = new Vector3(90f, 0f, 0f); }
                 if (rLeg != null) { rLeg.localPosition = new Vector3(0.105f, 0.72f, 0.14f); rLeg.localScale = new Vector3(0.135f, 0.21f, 0.135f); rLeg.localEulerAngles = new Vector3(90f, 0f, 0f); }
-                // Vertical lower shins straight down from knee to floor!
                 if (lShin != null) { lShin.gameObject.SetActive(true); lShin.localPosition = new Vector3(-0.105f, 0.49f, 0.31f); lShin.localEulerAngles = Vector3.zero; }
                 if (rShin != null) { rShin.gameObject.SetActive(true); rShin.localPosition = new Vector3(0.105f, 0.49f, 0.31f); rShin.localEulerAngles = Vector3.zero; }
-                // Shoes planted solidly on the sidewalk!
                 if (lShoe != null) { lShoe.localPosition = new Vector3(-0.105f, 0.31f, 0.36f); }
                 if (rShoe != null) { rShoe.localPosition = new Vector3(0.105f, 0.31f, 0.36f); }
             }

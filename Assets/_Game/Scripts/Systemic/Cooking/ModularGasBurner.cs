@@ -1,70 +1,70 @@
 using System;
 using UnityEngine;
+using ChaiThela.Audio;
+using ChaiThela.Core;
+using ChaiThela.Domain;
 using ChaiThela.Gameplay;
+using ChaiThela.Sprint1;
 
 namespace ChaiThela.Systemic
 {
     public enum BurnerGasState
     {
         Off,
-        HissingUnlit, // Gas knob turned ON, waiting for Lighter spark!
-        Lit           // Burning cleanly — heats any Patila/Kadhai/Tawa sitting on top!
+        HissingUnlit,
+        Lit
     }
 
     /// <summary>
-    /// Free-placeable 1-to-5 burner gas stove unit.
-    /// Early game: turn knob (gas hisses!) -> click with Lighter for *WHOOSH!* ignition.
-    /// Leave unlit too long -> comic *POOF!* eyebrow singe when sparked!
-    /// Mid-game QOL upgrade: HasAutoIgnition = true lights instantly with one click.
+    /// Modular gas burner supporting realistic Indian street-thela ignition,
+    /// interactive LPG hose attachment, comic gas-poof on unlit hiss, lid-retains-heat (+35% boil speed),
+    /// and thermal heating up to 120°C (enabling boiling synthesis AND over-boil burns via ThermalRecipeEngine).
     /// </summary>
     public class ModularGasBurner : MonoBehaviour, IInteractable
     {
-        [Header("Burner Spec")]
+        [Header("Burner Specs")]
         public string BurnerName = "Gas Burner";
-        [Range(1, 5)] public int StoveBurnerCount = 1;
-        public bool HasAutoIgnition = false; // Earnable QOL upgrade!
-        public bool IsConnectedToCylinder = true;
+        public bool HasAutoIgnition = false;
+        public bool IsConnectedToCylinder = false;
         public float HeatOutputCPerSec = 14f;
-        public float GasBurnRatePerSec = 0.35f;
+        public float GasBurnRatePerSec = 0.08f;
 
-        [Header("Visual & Audio Hooks")]
+        [Header("State")]
+        public BurnerGasState GasState = BurnerGasState.Off;
+        public float UnlitHissDuration = 0f;
+        public float UnlitPoofThresholdSeconds = 6.5f;
+
+        [Header("Links")]
+        public UniversalContainer MountedVessel;
         public GameObject BlueFlameVisual;
         public ParticleSystem GasPoofSingeVfx;
         public AudioSource GasHissAudio;
-        public AudioSource FlameLoopAudio;
-        public AudioClip SparkWhooshClip;
         public AudioClip ComicPoofClip;
 
-        [Header("Safety & Comedy")]
-        [Tooltip("Seconds of unlit hissing before sparking causes a funny cartoon POOF! singe.")]
-        public float UnlitPoofThresholdSeconds = 6.5f;
-
-        public BurnerGasState GasState { get; private set; } = BurnerGasState.Off;
-        public float UnlitHissDuration { get; private set; }
-        public UniversalContainer MountedVessel;
-
-        public event Action<ModularGasBurner> OnBurnerIgnited;
         public event Action<ModularGasBurner> OnComicGasPoof;
 
-        public string PromptTitle => GasState switch
-        {
-            BurnerGasState.Off          => $"{BurnerName} (Off)",
-            BurnerGasState.HissingUnlit => $"{BurnerName} (Hissing! Spark with Lighter!)",
-            BurnerGasState.Lit          => $"{BurnerName} (Lit 🔥)",
-            _                           => BurnerName
-        };
+        public string PromptTitle =>
+            $"{BurnerName} ({(GasState == BurnerGasState.Lit ? "LIT" : GasState == BurnerGasState.HissingUnlit ? "HISSING!" : "OFF")})";
 
         public string PromptAction
         {
             get
             {
-                if (!IsConnectedToCylinder) return "Connect LPG Cylinder First!";
+                if (LPGCylinderConnector.ActiveCarriedHose != null)
+                    return "[E] Attach LPG Gas Hose to Stove  ·  [RMB] Drop Hose";
+                if (!IsConnectedToCylinder)
+                    return "Connect LPG Cylinder First! (Pick up hose from Cylinder)";
                 if (GasState == BurnerGasState.Off)
-                    return HasAutoIgnition ? "[E] Auto-Ignite Burner" : "[E] Turn Gas On (Needs Lighter)";
+                    return HasAutoIgnition ? "[E] Turn On & Auto-Ignite" : "[E] Turn Gas Knob On";
                 if (GasState == BurnerGasState.HissingUnlit)
                     return "[E] Spark with Lighter  ·  [RMB] Turn Gas Off";
                 return "[E] Turn Gas Off";
             }
+        }
+
+        private void Start()
+        {
+            RefreshVisuals();
         }
 
         private void Update()
@@ -72,108 +72,137 @@ namespace ChaiThela.Systemic
             if (GasState == BurnerGasState.HissingUnlit)
             {
                 UnlitHissDuration += Time.deltaTime;
+                if (GasHissAudio != null && !GasHissAudio.isPlaying)
+                    GasHissAudio.Play();
             }
-            else if (GasState == BurnerGasState.Lit && MountedVessel != null && MountedVessel.Primary != null)
+            else if (GasHissAudio != null && GasHissAudio.isPlaying)
             {
-                // Heat the vessel sitting on this burner!
+                GasHissAudio.Stop();
+            }
+
+            // Continuously heat any mounted vessel up to 120°C (+35% boil speed when lid is closed!) & evaluate live recipes!
+            if (GasState == BurnerGasState.Lit && MountedVessel != null && MountedVessel.Primary != null)
+            {
                 var p = MountedVessel.Primary;
                 if (!p.IsEmpty)
                 {
-                    p.Quality.TemperatureC = Mathf.Min(105f, p.Quality.TemperatureC + HeatOutputCPerSec * Time.deltaTime);
+                    float massFactor = Mathf.Lerp(1.15f, 0.72f, p.FillRatio);
+                    float lidBonus = (MountedVessel.HasLid && !MountedVessel.IsLidOpen) ? 1.35f : 1.0f;
+                    p.Quality.TemperatureC = Mathf.MoveTowards(p.Quality.TemperatureC, 120f, HeatOutputCPerSec * massFactor * lidBonus * Time.deltaTime);
+                    ThermalRecipeEngine.Evaluate(p, Time.deltaTime);
                 }
             }
         }
 
-        public bool CanInteract(PlayerInteractor interactor) => IsConnectedToCylinder;
+        public bool CanInteract(PlayerInteractor interactor) => true;
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            if (!IsConnectedToCylinder) return;
+            if (LPGCylinderConnector.ActiveCarriedHose != null)
+            {
+                LPGCylinderConnector.ActiveCarriedHose.TryAttachToStove(transform, false);
+                return;
+            }
+
+            if (!IsConnectedToCylinder)
+            {
+                ProceduralAudioBank.Instance?.PlayBad();
+                EconomyDomain.Instance?.RaiseToast("Connect the LPG Gas Cylinder hose first!", GamePalette.UiVermilion);
+                return;
+            }
 
             if (GasState == BurnerGasState.Off)
             {
                 if (HasAutoIgnition)
+                {
                     Ignite(false);
+                }
                 else
-                    StartHissing();
+                {
+                    GasState = BurnerGasState.HissingUnlit;
+                    UnlitHissDuration = 0f;
+                    ProceduralAudioBank.Instance?.PlayClick();
+                    EconomyDomain.Instance?.RaiseToast("Gas hissing! Spark with Brass Lighter!", GamePalette.Marigold);
+                    RefreshVisuals();
+                }
                 return;
             }
 
             if (GasState == BurnerGasState.HissingUnlit)
             {
-                // Check if player is holding a Lighter in Active OR Off-hand (2-hand synergy!)
-                bool hasLighter = HasLighterInEitherHand(interactor);
-                if (hasLighter)
+                if (TrySparkWithHeldLighter(interactor))
                 {
                     bool comicPoof = UnlitHissDuration >= UnlitPoofThresholdSeconds;
                     Ignite(comicPoof);
                 }
                 else
                 {
-                    TurnOff();
+                    ProceduralAudioBank.Instance?.PlayBad();
+                    EconomyDomain.Instance?.RaiseToast("Hold a Brass Lighter or Matchbox to ignite the gas!", GamePalette.UiVermilion);
                 }
                 return;
             }
 
-            if (GasState == BurnerGasState.Lit)
-                TurnOff();
+            TurnOff();
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor)
         {
-            if (GasState != BurnerGasState.Off)
-                TurnOff();
-        }
-
-        private bool HasLighterInEitherHand(PlayerInteractor interactor)
-        {
-            if (interactor == null) return false;
-            for (int h = 0; h < 2; h++)
+            if (LPGCylinderConnector.ActiveCarriedHose != null)
             {
-                var item = interactor.GetHand(h);
-                if (item != null && item.DisplayName.ToLowerInvariant().Contains("lighter"))
-                    return true;
+                LPGCylinderConnector.ActiveCarriedHose.TryAttachToStove(transform, false);
+                return;
             }
-            return false;
+            TurnOff();
         }
 
-        private void StartHissing()
-        {
-            GasState = BurnerGasState.HissingUnlit;
-            UnlitHissDuration = 0f;
-            if (GasHissAudio != null && !GasHissAudio.isPlaying) GasHissAudio.Play();
-            if (BlueFlameVisual != null) BlueFlameVisual.SetActive(false);
-        }
-
-        private void Ignite(bool triggerComicPoof)
+        public void Ignite(bool triggerComicPoof)
         {
             GasState = BurnerGasState.Lit;
             UnlitHissDuration = 0f;
-            if (GasHissAudio != null) GasHissAudio.Stop();
-            if (BlueFlameVisual != null) BlueFlameVisual.SetActive(true);
-            if (FlameLoopAudio != null && !FlameLoopAudio.isPlaying) FlameLoopAudio.Play();
+            RefreshVisuals();
 
             if (triggerComicPoof)
             {
                 if (GasPoofSingeVfx != null) GasPoofSingeVfx.Play();
-                if (ComicPoofClip != null) AudioSource.PlayClipAtPoint(ComicPoofClip, transform.position);
+                if (ComicPoofClip != null) AudioSource.PlayClipAtPoint(ComicPoofClip, transform.position, 0.85f);
+                ProceduralAudioBank.Instance?.PlayPop();
+                EconomyDomain.Instance?.RaiseToast("WHOOSH!! Eyebrows slightly singed!", GamePalette.UiVermilion);
                 OnComicGasPoof?.Invoke(this);
             }
-            else if (SparkWhooshClip != null)
+            else
             {
-                AudioSource.PlayClipAtPoint(SparkWhooshClip, transform.position);
+                ProceduralAudioBank.Instance?.PlayPop();
             }
-
-            OnBurnerIgnited?.Invoke(this);
         }
 
         public void TurnOff()
         {
             GasState = BurnerGasState.Off;
             UnlitHissDuration = 0f;
-            if (GasHissAudio != null) GasHissAudio.Stop();
-            if (FlameLoopAudio != null) FlameLoopAudio.Stop();
-            if (BlueFlameVisual != null) BlueFlameVisual.SetActive(false);
+            ProceduralAudioBank.Instance?.PlayClick();
+            RefreshVisuals();
+        }
+
+        private static bool TrySparkWithHeldLighter(PlayerInteractor interactor)
+        {
+            if (interactor == null) return false;
+            for (int h = 0; h < 2; h++)
+            {
+                var item = interactor.GetHand(h);
+                if (item == null) continue;
+                var lighter = item.GetComponent<LighterItem>();
+                if (lighter != null) return lighter.TrySpark();
+                if (SystemicInteractionResolver.GetToolRole(item) == SystemicToolRole.Lighter)
+                    return true;
+            }
+            return false;
+        }
+
+        private void RefreshVisuals()
+        {
+            if (BlueFlameVisual != null)
+                BlueFlameVisual.SetActive(GasState == BurnerGasState.Lit);
         }
     }
 }

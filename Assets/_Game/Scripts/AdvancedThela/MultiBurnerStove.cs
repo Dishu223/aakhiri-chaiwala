@@ -386,6 +386,12 @@ namespace ChaiThela.Advanced
             {
                 var realPatila = slot.CookwareAnchor.GetComponentInChildren<ChaiPatila>();
                 if (realPatila != null) realPatila.SetHeat(on);
+                var modBurner = slot.CookwareAnchor.GetComponent<ChaiThela.Systemic.ModularGasBurner>();
+                if (modBurner != null)
+                {
+                    modBurner.IsConnectedToCylinder = true;
+                    modBurner.GasState = on ? ChaiThela.Systemic.BurnerGasState.Lit : ChaiThela.Systemic.BurnerGasState.Off;
+                }
             }
 
             if (Application.isPlaying)

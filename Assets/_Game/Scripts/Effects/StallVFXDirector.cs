@@ -8,7 +8,7 @@ namespace ChaiThela.Effects
 {
     /// <summary>
     /// Stylized stall & world VFX director:
-    /// - Boiling bubble ring pulse + curling rising steam over active/boiling ChaiPatilas
+    /// - Subtle curling rising steam over active/boiling ChaiPatilas (no torus ring mesh)
     /// - Subtle cooking sizzle/smoke puffs over heated GasKnob burners
     /// - Soft, cozy dusk/dawn/night fog tint syncing alongside TimeCycleController
     /// - Toggleable stylized rain sheet (angled streaks, ground splash ripples, tin-roof audio filter hook)
@@ -31,10 +31,9 @@ namespace ChaiThela.Effects
         private class PatilaFX
         {
             public ChaiPatila Patila;
-            public GameObject BubbleRing;
             public ParticleSystem SteamPS;
-            public Material RingMat;
-            public float Phase;
+            public bool CheckedOwnSteam;
+            public bool HasOwnSteam;
         }
 
         private class BurnerFX
@@ -59,7 +58,6 @@ namespace ChaiThela.Effects
         private Material _rainRippleMat;
         private GameObject _puddlePreview;
 
-        private Mesh _bubbleRingMesh;
         private Material _sizzleMat;
 
         private void Awake()
@@ -67,7 +65,6 @@ namespace ChaiThela.Effects
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
 
-            _bubbleRingMesh = CreateTorusRingMesh(0.068f, 0.008f, 20);
             _sizzleMat = CreateSoftSmokeMat("Mat_BurnerSizzle", new Color(0.95f, 0.88f, 0.78f, 0.20f));
 
             SetupRainRig();
@@ -145,7 +142,11 @@ namespace ChaiThela.Effects
             for (int i = 0; i < _stalePatilas.Count; i++)
                 _patilaFx.Remove(_stalePatilas[i]);
 
+#if UNITY_6000_4_OR_NEWER
+            var patilas = FindObjectsByType<ChaiPatila>();
+#else
             var patilas = FindObjectsByType<ChaiPatila>(FindObjectsSortMode.None);
+#endif
             for (int i = 0; i < patilas.Length; i++)
             {
                 var p = patilas[i];
@@ -160,7 +161,11 @@ namespace ChaiThela.Effects
             for (int i = 0; i < _staleBurners.Count; i++)
                 _burnerFx.Remove(_staleBurners[i]);
 
+#if UNITY_6000_4_OR_NEWER
+            var knobs = FindObjectsByType<GasKnob>();
+#else
             var knobs = FindObjectsByType<GasKnob>(FindObjectsSortMode.None);
+#endif
             for (int i = 0; i < knobs.Length; i++)
             {
                 var k = knobs[i];
@@ -173,22 +178,12 @@ namespace ChaiThela.Effects
         {
             var fx = new PatilaFX
             {
-                Patila = patila,
-                Phase = Random.Range(0f, Mathf.PI * 2f)
+                Patila = patila
             };
 
-            // Boiling bubble ring
-            var ringGo = new GameObject("BoilBubbleRing");
-            ringGo.transform.SetParent(patila.transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, 0.115f, 0f);
-            var mf = ringGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = _bubbleRingMesh;
-            var mr = ringGo.AddComponent<MeshRenderer>();
-            fx.RingMat = GamePalette.MakeLitTransparent("Mat_BoilBubbleRing", new Color(1f, 0.96f, 0.88f, 0.55f));
-            mr.sharedMaterial = fx.RingMat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            ringGo.SetActive(false);
-            fx.BubbleRing = ringGo;
+            // Safety cleanup if any legacy BoilBubbleRing object exists on the Patila
+            var legacyRing = patila.transform.Find("BoilBubbleRing");
+            if (legacyRing != null) Destroy(legacyRing.gameObject);
 
             // Curling rising steam
             var steamGo = new GameObject("CurlingSteamFX");
@@ -294,30 +289,15 @@ namespace ChaiThela.Effects
                 bool peak = p.IsReadyForNeedle;
                 bool hotReady = p.IsBrewComplete && p.ServingsRemaining > 0;
 
-                if (fx.BubbleRing != null)
-                {
-                    bool showRing = boiling || peak;
-                    fx.BubbleRing.SetActive(showRing);
-                    if (showRing)
-                    {
-                        float speed = peak ? 7.5f : Mathf.Lerp(3.2f, 6.2f, p.BrewProgress);
-                        fx.Phase += Time.deltaTime * speed;
-                        float pulse = 0.78f + Mathf.Abs(Mathf.Sin(fx.Phase)) * 0.32f;
-                        fx.BubbleRing.transform.localScale = new Vector3(pulse, 1f, pulse);
-                        float y = p.LiquidDisc != null ? p.LiquidDisc.localPosition.y + 0.006f : 0.115f;
-                        fx.BubbleRing.transform.localPosition = new Vector3(0f, y, 0f);
-
-                        if (fx.RingMat != null && fx.RingMat.HasProperty("_BaseColor"))
-                        {
-                            float alpha = Mathf.Lerp(0.18f, peak ? 0.72f : 0.48f, Mathf.Abs(Mathf.Cos(fx.Phase)));
-                            fx.RingMat.SetColor("_BaseColor", new Color(1f, 0.96f, 0.88f, alpha));
-                        }
-                    }
-                }
-
                 if (fx.SteamPS != null)
                 {
-                    bool emit = boiling || peak || hotReady;
+                    // Cache lookup once per patila (or when SteamParticles is assigned) — zero per-frame transform.Find!
+                    if (!fx.CheckedOwnSteam || p.SteamParticles != null)
+                    {
+                        fx.HasOwnSteam = p.SteamParticles != null || p.transform.Find("ChaiSubtleSteam") != null;
+                        if (p.BrewProgress > 0.05f || fx.HasOwnSteam) fx.CheckedOwnSteam = true;
+                    }
+                    bool emit = !fx.HasOwnSteam && (boiling || peak || hotReady);
                     var em = fx.SteamPS.emission;
                     em.enabled = emit;
                     if (emit)
@@ -509,45 +489,6 @@ namespace ChaiThela.Effects
             return mat;
         }
 
-        private static Mesh CreateTorusRingMesh(float radius, float tubeRadius, int segments)
-        {
-            var mesh = new Mesh { name = "BoilBubbleRing" };
-            int tubeSegs = 8;
-            var verts = new List<Vector3>(segments * tubeSegs);
-            var tris = new List<int>(segments * tubeSegs * 6);
-
-            for (int i = 0; i < segments; i++)
-            {
-                float a = (float)i / segments * Mathf.PI * 2f;
-                Vector3 center = new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
-                Vector3 radDir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                for (int j = 0; j < tubeSegs; j++)
-                {
-                    float b = (float)j / tubeSegs * Mathf.PI * 2f;
-                    verts.Add(center + radDir * (Mathf.Cos(b) * tubeRadius) + Vector3.up * (Mathf.Sin(b) * tubeRadius));
-                }
-            }
-
-            for (int i = 0; i < segments; i++)
-            {
-                int nextI = (i + 1) % segments;
-                for (int j = 0; j < tubeSegs; j++)
-                {
-                    int nextJ = (j + 1) % tubeSegs;
-                    int i0 = i * tubeSegs + j;
-                    int i1 = nextI * tubeSegs + j;
-                    int i2 = nextI * tubeSegs + nextJ;
-                    int i3 = i * tubeSegs + nextJ;
-                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
-                    tris.Add(i0); tris.Add(i3); tris.Add(i2);
-                }
-            }
-
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            return mesh;
-        }
 
         private static AudioClip BuildRainNoiseClip(float durationSeconds)
         {
@@ -573,10 +514,7 @@ namespace ChaiThela.Effects
             if (_rainStreakMat != null) Destroy(_rainStreakMat);
             if (_rainRippleMat != null) Destroy(_rainRippleMat);
             if (_sizzleMat != null) Destroy(_sizzleMat);
-            if (_bubbleRingMesh != null) Destroy(_bubbleRingMesh);
             if (_rainClip != null) Destroy(_rainClip);
-            foreach (var kv in _patilaFx)
-                if (kv.Value.RingMat != null) Destroy(kv.Value.RingMat);
         }
     }
 }

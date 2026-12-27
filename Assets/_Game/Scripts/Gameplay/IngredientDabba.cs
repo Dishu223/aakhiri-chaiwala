@@ -9,8 +9,9 @@ namespace ChaiThela.Gameplay
     /// <summary>
     /// Hands-on Ingredient Dabba:
     /// - Visually shrinks/lowers fill mound live as stock decreases (0 = visibly EMPTY!)
-    /// - Powder/dry spices (ChaiPatti, Sugar, Gud, KaliMirch) require Tea Spoon to scoop!
-    /// - Whole aromatics (Adrak, Elaichi) give raw pieces to crush in Mortar & Pestle!
+    /// - Powder/dry spices (ChaiPatti, Sugar) require Tea Spoon to scoop!
+    /// - Whole aromatics/blocks (Adrak, Elaichi, KaliMirch, Gud) can be picked whole with empty hand
+    ///   to crush in Mortar & Pestle (KaliMirch & Gud can also still be scooped with Spoon!).
     /// - Allows RETURNING ingredients back into their matching dabba from Spoon OR Hand!
     /// </summary>
     public class IngredientDabba : MonoBehaviour, IInteractable
@@ -20,11 +21,13 @@ namespace ChaiThela.Gameplay
         public ChaiPatila TargetPatila;
         public Transform FillMound;
         public int MaxDisplayStock = 20;
+        public bool HideWhenLocked;
         public const int WaterCapacityMl = 400;
         public int CurrentWaterMl { get; private set; }
         public bool HoldsWater => CurrentWaterMl > 0;
 
         public bool NeedsMortar => Ingredient == IngredientId.Adrak || Ingredient == IngredientId.Elaichi;
+        public bool CanPickWholeForMortar => MortarPestle.SupportsWholeCrushing(Ingredient);
 
         private Vector3 _baseMoundScale;
         private float _baseMoundY;
@@ -43,6 +46,7 @@ namespace ChaiThela.Gameplay
         {
             if (EconomyDomain.Instance != null)
                 EconomyDomain.Instance.OnEconomyChanged += RefreshFillVisual;
+                EconomyDomain.Instance.OnIngredientUnlocked += HandleIngredientUnlocked;
             RefreshFillVisual();
         }
 
@@ -50,12 +54,28 @@ namespace ChaiThela.Gameplay
         {
             if (EconomyDomain.Instance != null)
                 EconomyDomain.Instance.OnEconomyChanged -= RefreshFillVisual;
+                EconomyDomain.Instance.OnIngredientUnlocked -= HandleIngredientUnlocked;
+        }
+
+        private void HandleIngredientUnlocked(IngredientId id)
+        {
+            if (id == Ingredient)
+                RefillPulse();
+        }
+
+        public void RefillPulse()
+        {
+            RefreshFillVisual();
+            Effects.ProceduralAnimDirector.PlaySnapBounce(transform);
         }
 
         public void RefreshFillVisual()
         {
             if (EconomyDomain.Instance == null) return;
-            int stock = EconomyDomain.Instance.GetStock(Ingredient);
+            bool unlocked = EconomyDomain.Instance.IsIngredientUnlocked(Ingredient);
+            if (HideWhenLocked)
+                gameObject.SetActive(unlocked);
+            int stock = unlocked ? EconomyDomain.Instance.GetStock(Ingredient) : 0;
 
             if (FillMound != null)
             {
@@ -70,13 +90,11 @@ namespace ChaiThela.Gameplay
                 }
             }
 
-            // Also reflect live stock inside attached Blender FBX VisualModel!
             var vis = transform.Find(BlenderAssetIntegrator.VisualContainerName);
             if (vis != null)
             {
                 if (NeedsMortar)
                 {
-                    // Whole Adrak / Elaichi saucers: show pieces proportional to stock (0 = visibly EMPTY!)
                     float ratio = stock <= 0 ? 0f : Mathf.Clamp01((float)stock / Mathf.Max(1, MaxDisplayStock));
                     var rs = vis.GetComponentsInChildren<Renderer>(true);
                     if (rs.Length > 1)
@@ -93,7 +111,6 @@ namespace ChaiThela.Gameplay
                 }
                 else
                 {
-                    // Dabba tins: hide inner mound/contents/spoon parts if empty, tint/scale smoothly as stock drops
                     var rs = vis.GetComponentsInChildren<Renderer>(true);
                     for (int i = 0; i < rs.Length; i++)
                     {
@@ -111,6 +128,8 @@ namespace ChaiThela.Gameplay
             get
             {
                 if (HoldsWater) return $"Dabba · Water ({CurrentWaterMl}/{WaterCapacityMl} ml)";
+                if (EconomyDomain.Instance != null && !EconomyDomain.Instance.IsIngredientUnlocked(Ingredient))
+                    return $"{DisplayName} (LOCKED)";
                 int stock = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetStock(Ingredient) : 0;
                 return stock > 0 ? $"{DisplayName} ({stock} left)" : $"{DisplayName} (EMPTY)";
             }
@@ -121,7 +140,6 @@ namespace ChaiThela.Gameplay
             get
             {
                 var held = PlayerInteractor.Instance?.ActiveHeld;
-                // Returning matching spice back into its dabba!
                 if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop && held.LoadedSpice == Ingredient)
                     return $"[E] Return {DisplayName} to Dabba";
                 if (held != null && (held.Kind == ToolKind.RawSpice || held.Kind == ToolKind.CrushedSpice) && held.LoadedSpice == Ingredient)
@@ -131,6 +149,8 @@ namespace ChaiThela.Gameplay
                     return $"[E] Pick Raw {DisplayName} (for Mortar)";
                 if (held != null && held.Kind == ToolKind.Spoon)
                     return held.HasLoadedScoop ? $"[E] Swap Scoop to {DisplayName}" : $"[E] Scoop {DisplayName} with Spoon";
+                if (CanPickWholeForMortar && held == null)
+                    return $"[E] Pick Whole {DisplayName} (Mortar)  ·  or Hold Spoon";
                 return "Hold Tea Spoon to Scoop!";
             }
         }
@@ -150,11 +170,22 @@ namespace ChaiThela.Gameplay
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
+            if (EconomyDomain.Instance != null && !EconomyDomain.Instance.IsIngredientUnlocked(Ingredient))
+            {
+                ProceduralAudioBank.Instance?.PlayBad();
+                EconomyDomain.Instance.RaiseToast($"{DisplayName} locked! Buy in Phone Shop [Tab] -> Upgrades.", GamePalette.UiVermilion);
+                return;
+            }
             var held = interactor.ActiveHeld;
-            // Allow pouring water (up to 400ml) into any empty dabba!
             if (held != null && held.Kind == ToolKind.WaterJug && (HoldsWater || (EconomyDomain.Instance != null && EconomyDomain.Instance.GetStock(Ingredient) <= 0)))
             {
-                int add = Mathf.Min(100, WaterCapacityMl - CurrentWaterMl);
+                var jug = held.GetComponent<LiquidJugVisual>();
+                int targetRemaining = WaterCapacityMl - CurrentWaterMl;
+                float pouredMl = Mathf.Min(100, targetRemaining);
+                if (jug != null && !jug.TryPour(100f, targetRemaining, out pouredMl))
+                    return;
+
+                int add = Mathf.RoundToInt(pouredMl);
                 if (add > 0)
                 {
                     CurrentWaterMl += add;
@@ -170,7 +201,6 @@ namespace ChaiThela.Gameplay
                 return;
             }
 
-            // === RETURN SPICE BACK INTO DABBA (Spoon OR Hand!) ===
             if (held != null && held.Kind == ToolKind.Spoon && held.HasLoadedScoop && held.LoadedSpice == Ingredient)
             {
                 held.HasLoadedScoop = false;
@@ -196,7 +226,7 @@ namespace ChaiThela.Gameplay
                 return;
             }
 
-            if (NeedsMortar)
+            if (NeedsMortar || (CanPickWholeForMortar && held == null))
             {
                 if (interactor.FindFreeHand() == -1)
                 {
@@ -208,20 +238,18 @@ namespace ChaiThela.Gameplay
                 var raw = MortarPestle.SpawnSpiceHandItem(Ingredient, crushed: false);
                 interactor.Grab(raw);
                 ProceduralAudioBank.Instance?.PlayPop();
-                GameJuiceFX.Instance?.SpawnFloatingText($"Raw {DisplayName}", GamePalette.Marigold, null, 18);
+                GameJuiceFX.Instance?.SpawnFloatingText($"Whole {DisplayName}", GamePalette.Marigold, null, 18);
                 return;
             }
 
             if (held != null && held.Kind == ToolKind.Spoon)
             {
-                // Refund previous spice if swapping a loaded spoon directly into another dabba!
                 if (held.HasLoadedScoop && held.LoadedSpice != Ingredient)
                 {
                     EconomyDomain.Instance?.AddStock(held.LoadedSpice, 1);
                 }
                 else if (held.HasLoadedScoop && held.LoadedSpice == Ingredient)
                 {
-                    // handled above by return block
                     return;
                 }
                 if (EconomyDomain.Instance != null && !EconomyDomain.Instance.ConsumeIngredient(Ingredient, 1))

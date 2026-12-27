@@ -8,12 +8,13 @@ namespace ChaiThela.EditorTools
     /// <summary>
     /// One-click Studio Scale Showcase scene placing every asset side-by-side with a 1.72m vendor
     /// mannequin so proportions and consistent metric scale are unmistakably verifiable.
+    /// Archived under Legacy tools for reference.
     /// </summary>
     public static class AssetShowcaseBuilder
     {
         public const string ShowcaseScenePath = "Assets/_Game/Scenes/AssetScaleShowcase.unity";
 
-        [MenuItem("Chai Thela/Build Asset Scale Showcase Scene")]
+        [MenuItem("Chai Thela/3. Legacy (Archive)/Build Asset Scale Showcase Scene", false, 101)]
         public static void BuildShowcase()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

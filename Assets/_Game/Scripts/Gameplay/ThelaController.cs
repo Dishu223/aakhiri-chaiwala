@@ -20,7 +20,8 @@ namespace ChaiThela.Gameplay
     /// <summary>
     /// Controls the Indian Chai Thela cart: smooth push-steering with anchored equipment,
     /// modular cosmetics slots (awning, warm bulbs, Diwali jhalar, marigold toran + nimbu-mirchi,
-    /// signboard, brass showcase, radio/bell), and 4 live paint schemes!
+    /// signboard, brass showcase, radio/bell), 4 live paint schemes, and runtime visual-hierarchy self-healing
+    /// so the cart chassis NEVER detaches from its ingredients/colliders when pushed!
     /// </summary>
     public class ThelaController : MonoBehaviour
     {
@@ -49,10 +50,15 @@ namespace ChaiThela.Gameplay
 
         public event Action OnCosmeticsChanged;
 
+        /// <summary>
+        /// Called by ThelaFleetProgressionManager when swapping active carts in the fleet pool.
+        /// </summary>
         public void RegisterAsActiveInstance()
         {
             Instance = this;
             _lastPos = transform.position;
+            if (gameObject.activeInHierarchy)
+                EnsureCartBodyAttachedAndVisible();
         }
 
         public void SetMasterLights(bool on)
@@ -67,6 +73,8 @@ namespace ChaiThela.Gameplay
             Instance = this;
             _lastPos = transform.position;
 
+            EnsureCartBodyAttachedAndVisible();
+
             // Starter look: classic striped awning + signboard + warm bulbs!
             _cosmetics[CosmeticToggle.Awning] = true;
             _cosmetics[CosmeticToggle.WarmBulbs] = true;
@@ -77,6 +85,217 @@ namespace ChaiThela.Gameplay
             _cosmetics[CosmeticToggle.BellAndRadio] = true;
 
             ApplyCosmetics();
+        }
+
+        /// <summary>
+        /// Runtime self-healing guard:
+        /// 1. Ensures no child of this pushable cart is marked isStatic.
+        /// 2. If VisualModel drifted horizontally (XZ > 0.45m), snaps XZ back to 0 without wiping baked FBX rotations.
+        /// 3. If VisualModel was unparented out of ChaiThela_Main, finds the orphan Thela_Basic_Chai nearby
+        ///    and re-parents it cleanly under VisualModel (preserving Blender Z-up -> Y-up rotation) so the cart
+        ///    body moves WITH the ingredients!
+        /// 4. If no Blender cart mesh exists at all, re-enables the procedural CabinetBody/SteelDeck/Wheels
+        ///    so the cart is never invisible.
+        /// </summary>
+        private void EnsureCartBodyAttachedAndVisible()
+        {
+            // Clear isStatic recursively (note: StaticBatching in builds must also be cleared in Editor via ThelaHierarchyRepairEditor)
+            var allTransforms = GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                if (allTransforms[i] != null && allTransforms[i].gameObject.isStatic)
+                    allTransforms[i].gameObject.isStatic = false;
+            }
+
+            Transform visContainer = transform.Find(BlenderAssetIntegrator.VisualContainerName);
+            if (visContainer != null)
+            {
+                if (!visContainer.gameObject.activeSelf)
+                    visContainer.gameObject.SetActive(true);
+
+                Vector2 visXZ = new Vector2(visContainer.localPosition.x, visContainer.localPosition.z);
+                if (visXZ.magnitude > 0.45f || Mathf.Abs(visContainer.localPosition.y) > 0.75f)
+                {
+                    Debug.LogWarning($"[ThelaController] VisualModel had a drifted localPosition {visContainer.localPosition:F2} — snapped back to (0,0,0)!");
+                    visContainer.localPosition = Vector3.zero;
+                }
+
+                // Check direct children inside VisualModel for horizontal XZ drift only (preserve Y height & baked rotation)
+                for (int i = 0; i < visContainer.childCount; i++)
+                {
+                    var ch = visContainer.GetChild(i);
+                    if (ch == null) continue;
+                    Vector2 chXZ = new Vector2(ch.localPosition.x, ch.localPosition.z);
+                    if (chXZ.magnitude > 1.25f)
+                    {
+                        Debug.LogWarning($"[ThelaController] Child visual '{ch.name}' drifted horizontally to {ch.localPosition:F2} — recentering XZ to 0.");
+                        ch.localPosition = new Vector3(0f, ch.localPosition.y, 0f);
+                    }
+                }
+
+                if (HasActiveEnabledRenderer(visContainer))
+                    return;
+            }
+
+            // If CabinetBody procedural mesh is already visible, cart body is present
+            Transform cab = transform.Find("CabinetBody");
+            if (cab != null && HasActiveEnabledRenderer(cab))
+                return;
+
+            // Otherwise, search for an unparented orphan Thela_Basic_Chai / Thela_Chatai_Starter nearby!
+#if UNITY_6000_4_OR_NEWER
+            var allSceneTransforms = FindObjectsByType<Transform>();
+#else
+            var allSceneTransforms = FindObjectsByType<Transform>(FindObjectsSortMode.None);
+#endif
+            Transform bestOrphan = null;
+            float bestDist = 28f;
+            for (int i = 0; i < allSceneTransforms.Length; i++)
+            {
+                var t = allSceneTransforms[i];
+                if (t == null || t.IsChildOf(transform)) continue;
+                string n = t.name;
+                if (!(n.Contains("Thela_Basic") || n.Contains("Thela_Chatai"))) continue;
+                if (IsInsideIgnoredArea(t)) continue;
+                if (t.GetComponentInParent<ThelaController>() != null) continue;
+                if (t.GetComponentInParent<ChaiThela.Advanced.AdvancedThelaController>() != null) continue;
+                if (!HasActiveEnabledRenderer(t)) continue;
+                if (t.parent != null && (t.parent.name.Contains("Thela_Basic") || t.parent.name.Contains("Thela_Chatai")))
+                    continue;
+
+                float d = Vector3.Distance(transform.position, t.position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestOrphan = t;
+                }
+            }
+
+            if (bestOrphan != null)
+            {
+                if (visContainer == null)
+                {
+                    var containerGo = new GameObject(BlenderAssetIntegrator.VisualContainerName);
+                    containerGo.transform.SetParent(transform, false);
+                    visContainer = containerGo.transform;
+                }
+                visContainer.localPosition = Vector3.zero;
+                visContainer.localRotation = Quaternion.identity;
+                visContainer.localScale = Vector3.one;
+
+                // Preserve Blender's baked Z-up -> Y-up localRotation so the FBX does not tip over!
+                Quaternion preservedLocalRot = bestOrphan.localRotation;
+                bestOrphan.SetParent(visContainer, false);
+                bestOrphan.localRotation = preservedLocalRot;
+                bestOrphan.localPosition = Vector3.zero;
+                bestOrphan.gameObject.isStatic = false;
+
+                // Ground bottom cleanly to local y = 0 and center XZ using tight local mesh bounds
+                if (TryGetTightLocalBounds(visContainer, bestOrphan, out Bounds lb))
+                {
+                    bestOrphan.localPosition = new Vector3(-lb.center.x, -lb.min.y, -lb.center.z);
+                }
+
+                Debug.LogWarning($"[ThelaController] Re-attached detached cart visual '{bestOrphan.name}' (was {bestDist:F2}m away) back onto '{name}'!");
+                return;
+            }
+
+            // Last-resort fallback: re-enable hidden procedural body parts so cart is never invisible
+            string[] fallbackParts = { "CabinetBody", "FrontPanel", "LowerTrim", "SteelDeck", "LowerShelf", "Wheel_FL", "Wheel_FR", "Wheel_BL", "Wheel_BR", "FramePole_0", "FramePole_1", "FramePole_2", "FramePole_3" };
+            int reenabled = 0;
+            for (int i = 0; i < fallbackParts.Length; i++)
+            {
+                var part = transform.Find(fallbackParts[i]);
+                if (part == null) continue;
+                var rs = part.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < rs.Length; r++)
+                {
+                    if (rs[r] != null && !rs[r].enabled)
+                    {
+                        rs[r].enabled = true;
+                        reenabled++;
+                    }
+                }
+            }
+            if (reenabled > 0)
+                Debug.LogWarning($"[ThelaController] VisualModel was missing — re-enabled {reenabled} procedural cart body renderer(s) as fallback.");
+        }
+
+        private static bool HasActiveEnabledRenderer(Transform root)
+        {
+            var rs = root.GetComponentsInChildren<Renderer>(false);
+            for (int i = 0; i < rs.Length; i++)
+            {
+                if (rs[i] != null && rs[i].enabled && rs[i].gameObject.activeInHierarchy && !(rs[i] is ParticleSystemRenderer))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsInsideIgnoredArea(Transform t)
+        {
+            Transform cur = t;
+            while (cur != null)
+            {
+                string n = cur.name;
+                if (n.Contains("TestingStorageRoom") || n.Contains("Showcase") || n.Contains("PreviewStudio"))
+                    return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
+        private static bool TryGetTightLocalBounds(Transform space, Transform target, out Bounds combined)
+        {
+            combined = default;
+            var rs = target.GetComponentsInChildren<Renderer>(false);
+            if (rs.Length == 0) return false;
+
+            bool has = false;
+            for (int i = 0; i < rs.Length; i++)
+            {
+                var r = rs[i];
+                if (r == null || !r.enabled || r is ParticleSystemRenderer) continue;
+
+                Bounds srcBounds;
+                Transform srcTransform = r.transform;
+                bool isLocal = false;
+
+                if (r is MeshRenderer)
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        srcBounds = mf.sharedMesh.bounds;
+                        isLocal = true;
+                    }
+                    else srcBounds = r.bounds;
+                }
+                else if (r is SkinnedMeshRenderer smr)
+                {
+                    srcBounds = smr.localBounds;
+                    srcTransform = smr.rootBone != null ? smr.rootBone : smr.transform;
+                    isLocal = true;
+                }
+                else
+                {
+                    srcBounds = r.bounds;
+                }
+
+                Vector3 c = srcBounds.center;
+                Vector3 e = srcBounds.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 corner = new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z);
+                    Vector3 worldPt = isLocal ? srcTransform.TransformPoint(corner) : corner;
+                    Vector3 lp = space.InverseTransformPoint(worldPt);
+                    if (!has) { combined = new Bounds(lp, Vector3.zero); has = true; }
+                    else combined.Encapsulate(lp);
+                }
+            }
+            return has;
         }
 
         public bool IsCosmeticOn(CosmeticToggle c) => _cosmetics.TryGetValue(c, out bool v) && v;

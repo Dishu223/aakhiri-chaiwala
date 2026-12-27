@@ -56,21 +56,120 @@ namespace ChaiThela.Sprint1
                 DynamicPricingDomain.Instance.OnPriceChanged -= HandlePriceChanged;
         }
 
-        private void EnsureWorldCanvas()
+        [ContextMenu("Create / Refresh Editable Chalkboard UI")]
+        public void EnsureWorldCanvas()
         {
-            if (transform.Find("DynamicBoardCanvas_A") != null) return;
-            BuildFace("DynamicBoardCanvas_A",
-                IsPriceBoard ? new Vector3(0f, 0.54f, 0.168f) : new Vector3(0f, 0f, -0.05f),
-                IsPriceBoard ? Quaternion.Euler(11f, 180f, 0f) : Quaternion.identity,
-                out _worldTitleTextA, out _worldLinesTextA);
+            // Preserve user-aligned DynamicBoardCanvas_A / DynamicBoardCanvas_B if already placed in Scene view!
+            var existingA = transform.Find("DynamicBoardCanvas_A");
+            if (existingA != null)
+            {
+                BindExistingFace(existingA, out _worldTitleTextA, out _worldLinesTextA);
+            }
+            else
+            {
+                BuildFace("DynamicBoardCanvas_A",
+                    IsPriceBoard ? new Vector3(0f, 0.54f, 0.168f) : new Vector3(0f, 0f, -0.05f),
+                    IsPriceBoard ? Quaternion.Euler(11f, 180f, 0f) : Quaternion.identity,
+                    out _worldTitleTextA, out _worldLinesTextA);
+            }
 
             if (IsPriceBoard)
             {
-                BuildFace("DynamicBoardCanvas_B",
-                    new Vector3(0f, 0.54f, -0.168f),
-                    Quaternion.Euler(11f, 0f, 0f),
-                    out _worldTitleTextB, out _worldLinesTextB);
+                var existingB = transform.Find("DynamicBoardCanvas_B");
+                if (existingB != null)
+                {
+                    BindExistingFace(existingB, out _worldTitleTextB, out _worldLinesTextB);
+                }
+                else
+                {
+                    BuildFace("DynamicBoardCanvas_B",
+                        new Vector3(0f, 0.54f, -0.168f),
+                        Quaternion.Euler(11f, 0f, 0f),
+                        out _worldTitleTextB, out _worldLinesTextB);
+                }
             }
+        }
+
+        [ContextMenu("Snap UI Flush to Chalkboard Surface")]
+        public void SnapUIToBoardSurface()
+        {
+            EnsureWorldCanvas();
+            Transform vis = transform.Find("VisualModel");
+            if (vis == null) vis = transform;
+
+            var mfs = vis.GetComponentsInChildren<MeshFilter>(false);
+            bool hasBounds = false;
+            Bounds localB = default;
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                // Skip any UI canvas meshes
+                if (mf.GetComponentInParent<Canvas>() != null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Vector3 c = mb.center;
+                Vector3 e = mb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 wp = mf.transform.TransformPoint(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                    Vector3 lp = transform.InverseTransformPoint(wp);
+                    if (!hasBounds) { localB = new Bounds(lp, Vector3.zero); hasBounds = true; }
+                    else localB.Encapsulate(lp);
+                }
+            }
+
+            if (!hasBounds) return;
+
+            // Compute slate center & inset size (78% of outer wooden frame width, 64% of height centered on upper slate)
+            float boardW = Mathf.Max(0.32f, localB.size.x * 0.78f);
+            float boardH = Mathf.Max(0.42f, localB.size.y * 0.62f);
+            float centerY = localB.min.y + localB.size.y * 0.56f;
+            float halfDepth = Mathf.Max(0.03f, localB.extents.z);
+            // Slight A-frame tilt (~9 deg) with 0.005m surface clearance so zero Z-fighting
+            float leanDeg = IsPriceBoard ? 9f : 0f;
+            float surfaceZ = (IsPriceBoard ? halfDepth * 0.52f : halfDepth) + 0.005f;
+
+            ApplySnappedFace(transform.Find("DynamicBoardCanvas_A"),
+                new Vector3(localB.center.x, centerY, localB.center.z + surfaceZ),
+                Quaternion.Euler(leanDeg, 180f, 0f), boardW, boardH);
+
+            if (IsPriceBoard)
+            {
+                ApplySnappedFace(transform.Find("DynamicBoardCanvas_B"),
+                    new Vector3(localB.center.x, centerY, localB.center.z - surfaceZ),
+                    Quaternion.Euler(leanDeg, 0f, 0f), boardW, boardH);
+            }
+            RefreshWorldText();
+        }
+
+        private static void ApplySnappedFace(Transform face, Vector3 localPos, Quaternion localRot, float worldW, float worldH)
+        {
+            if (face == null) return;
+            var rt = face.GetComponent<RectTransform>();
+#if UNITY_EDITOR
+            UnityEditor.Undo.RecordObject(face, "Snap Chalkboard UI Flush");
+            if (rt != null) UnityEditor.Undo.RecordObject(rt, "Snap Chalkboard UI Flush");
+#endif
+            face.localPosition = localPos;
+            face.localRotation = localRot;
+            const float canvasScale = 0.0024f;
+            face.localScale = Vector3.one * canvasScale;
+            if (rt != null)
+                rt.sizeDelta = new Vector2(worldW / canvasScale, worldH / canvasScale);
+#if UNITY_EDITOR
+            UnityEditor.EditorUtility.SetDirty(face);
+            if (rt != null) UnityEditor.EditorUtility.SetDirty(rt);
+#endif
+        }
+
+        private static void BindExistingFace(Transform faceRoot, out Text titleOut, out Text linesOut)
+        {
+            var tTr = faceRoot.Find("BoardTitle");
+            var lTr = faceRoot.Find("BoardLines");
+            titleOut = tTr != null ? tTr.GetComponent<Text>() : null;
+            linesOut = lTr != null ? lTr.GetComponent<Text>() : null;
         }
 
         private void BuildFace(string faceName, Vector3 localPos, Quaternion localRot, out Text titleOut, out Text linesOut)

@@ -1,8 +1,11 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using ChaiThela.Core;
 using ChaiThela.Domain;
 using ChaiThela.Audio;
+using ChaiThela.Sprint1;
 
 namespace ChaiThela.Gameplay
 {
@@ -10,20 +13,26 @@ namespace ChaiThela.Gameplay
     {
         Ingredient,
         Cup,
-        FoodCase
+        FoodCase,
+        StallUpgrade
     }
 
-    [System.Serializable]
+    [Serializable]
     public struct DeliveryBoxOrder
     {
         public DeliveryBoxKind Kind;
         public IngredientId Ingredient;
         public CupType Cup;
+        public StallUpgradeId UpgradeId;
         public int FoodCaseKindIndex; // 0=Samosa, 1=Poha, 2=BreadPakoda, 3=Jalebi
         public int Quantity;
         public string Label;
     }
 
+    /// <summary>
+    /// Legacy single-box crate kept for compatibility with any existing references.
+    /// Phase 4 prefers SupplyDeliveryCrate for batched multi-item unpacking.
+    /// </summary>
     public class DeliveryCrate : MonoBehaviour, IInteractable
     {
         public DeliveryBoxKind BoxKind = DeliveryBoxKind.Ingredient;
@@ -32,12 +41,15 @@ namespace ChaiThela.Gameplay
         public CupType? BonusCupType;
         public int BonusCupQty;
         public int FoodCaseKindIndex = -1;
+        public StallUpgradeId UpgradeId;
         public string BoxLabel = "Delivery Box";
 
         public string PromptTitle
         {
             get
             {
+                if (BoxKind == DeliveryBoxKind.StallUpgrade)
+                    return $"Upgrade Box ({BoxLabel})";
                 if (BoxKind == DeliveryBoxKind.FoodCase)
                 {
                     string lbl = string.IsNullOrEmpty(BoxLabel) && FoodCaseKindIndex >= 0
@@ -50,25 +62,30 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        public string PromptAction => BoxKind == DeliveryBoxKind.FoodCase
-            ? "[E] Unpack & Install on Flagship Thela"
+        public string PromptAction => BoxKind == DeliveryBoxKind.FoodCase || BoxKind == DeliveryBoxKind.StallUpgrade
+            ? "[E] Unpack & Install on Thela"
             : "[E] Unpack to Stall Stock";
 
         public bool CanInteract(PlayerInteractor interactor) => true;
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
-            if (BoxKind == DeliveryBoxKind.FoodCase && FoodCaseKindIndex >= 0)
+            if (BoxKind == DeliveryBoxKind.StallUpgrade)
+            {
+                EconomyDomain.Instance?.UnlockUpgrade(UpgradeId);
+                DeliveryRider.SpawnStallUpgradeOnCart(UpgradeId);
+                EconomyDomain.Instance?.RaiseToast($"Unlocked & Installed {BoxLabel}!", GamePalette.UiBrass);
+            }
+            else if (BoxKind == DeliveryBoxKind.FoodCase && FoodCaseKindIndex >= 0)
             {
                 EconomyDomain.Instance?.UnlockFoodCase(FoodCaseKindIndex);
-                var adv = Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
+                var adv = UnityEngine.Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
                 if (adv != null)
                 {
                     bool placed = adv.BuyAndPlaceCase((ChaiThela.Advanced.DisplayCaseKind)FoodCaseKindIndex, chargeCash: false);
-                    if (placed)
-                        EconomyDomain.Instance?.RaiseToast($"Unlocked & Installed {BoxLabel}!", GamePalette.UiSage);
-                    else
-                        EconomyDomain.Instance?.RaiseToast($"Unlocked {BoxLabel}! (All 6 shelves full — swap with [RMB])", GamePalette.UiBrass);
+                    EconomyDomain.Instance?.RaiseToast(
+                        placed ? $"Unlocked & Installed {BoxLabel}!" : $"Unlocked {BoxLabel}! (All 6 shelves full — swap with [RMB])",
+                        placed ? GamePalette.UiSage : GamePalette.UiBrass);
                 }
                 else
                 {
@@ -94,17 +111,53 @@ namespace ChaiThela.Gameplay
     }
 
     /// <summary>
-    /// Queued KiranaKart scooter delivery system:
-    /// - NEVER overwrites back-to-back paid orders (FIFO queue of batches!)
-    /// - Delivers right beside whichever Thela the player is closest to (Starter or Advanced Flagship!)
-    /// - 1 ordered item = 1 physical delivery box, neatly stacked vertically on top of each other!
+    /// Lightweight fallback timer spawned only when no DeliveryRider exists in the scene.
+    /// Delivers a SupplyDeliveryCrate at the cart supply drop spot after 4–6 seconds.
+    /// </summary>
+    public class DelayedCrateDropper : MonoBehaviour
+    {
+        public void ScheduleDrop(List<DeliveryBoxOrder> orders, float delaySeconds)
+        {
+            StartCoroutine(DropRoutine(new List<DeliveryBoxOrder>(orders), delaySeconds));
+        }
+
+        private IEnumerator DropRoutine(List<DeliveryBoxOrder> orders, float delaySeconds)
+        {
+            EconomyDomain.Instance?.RaiseToast($"Kirana/Mandi order confirmed ({orders.Count} item{(orders.Count == 1 ? "" : "s")})! Crate ETA ~{Mathf.RoundToInt(delaySeconds)}s", GamePalette.UiBrass);
+            yield return new WaitForSeconds(delaySeconds);
+
+            Vector3 stallPos = DeliveryRider.ResolveActiveStallPositionStatic(null);
+            float dropZ = stallPos.z >= 0f ? stallPos.z - 2.1f : stallPos.z + 2.1f;
+            Vector3 dropPos = new Vector3(stallPos.x + 2.0f, 0.16f, Mathf.Clamp(dropZ, -11.5f, 11.5f));
+            var crate = DeliveryRider.SpawnSupplyCrateAt(dropPos, orders);
+            ProceduralAudioBank.Instance?.PlayHorn();
+            EconomyDomain.Instance?.RaiseToast($"Supply crate arrived beside your stall! Press [E] to unpack.", GamePalette.UiBrass);
+            DeliveryRider.NotifyDeliveryArrived(crate, orders.Count);
+            Destroy(gameObject);
+        }
+    }
+
+    /// <summary>
+    /// Phase 4 Queued Kirana/Mandi Scooter Delivery System:
+    /// - Dispatches DeliveryRider with FIFO batch queue
+    /// - Spawns interactive SupplyDeliveryCrate beside active stall
+    /// - If no DeliveryRider exists in the scene, falls back to a 5s timer dropping SupplyDeliveryCrate directly
+    /// - Fires OnDeliveryArrived, OnCrateUnpacked, and forwards OnUpgradeUnlocked events
+    /// - Spawns physical Tier-1 upgrades (Elaichi/KaliMirch/Gud Dabbas, Serving Tray, 2x Extra Stools, Brass Bell)
     /// </summary>
     public class DeliveryRider : MonoBehaviour
     {
         public static DeliveryRider Instance { get; private set; }
         public static readonly List<DeliveryCrate> ActiveBoxes = new List<DeliveryCrate>();
+        public static readonly List<SupplyDeliveryCrate> ActiveCrates = new List<SupplyDeliveryCrate>();
+
+        // Static events for easy UI/VFX/Audio hookup (even if DeliveryRider spawns late)
+        public static event Action<SupplyDeliveryCrate, int> OnDeliveryArrived;
+        public static event Action<SupplyDeliveryCrate, int> OnCrateUnpacked;
+        public static event Action<StallUpgradeId> OnUpgradeSpawned;
 
         public Transform DropOffAnchor;
+        [SerializeField] private float fallbackDropDelaySeconds = 5.0f;
 
         private readonly Queue<List<DeliveryBoxOrder>> _pendingBatches = new Queue<List<DeliveryBoxOrder>>();
         private List<DeliveryBoxOrder> _currentBatch;
@@ -121,6 +174,13 @@ namespace ChaiThela.Gameplay
         {
             Instance = this;
             ActiveBoxes.Clear();
+            ActiveCrates.Clear();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
         }
 
         public static void NotifyBoxRemoved(DeliveryCrate crate)
@@ -128,11 +188,42 @@ namespace ChaiThela.Gameplay
             ActiveBoxes.Remove(crate);
         }
 
+        public static void NotifyDeliveryArrived(SupplyDeliveryCrate crate, int itemCount)
+        {
+            if (crate != null && !ActiveCrates.Contains(crate))
+                ActiveCrates.Add(crate);
+            OnDeliveryArrived?.Invoke(crate, itemCount);
+        }
+
+        public static void NotifySupplyCrateUnpacked(SupplyDeliveryCrate crate, int itemCount)
+        {
+            ActiveCrates.Remove(crate);
+            OnCrateUnpacked?.Invoke(crate, itemCount);
+        }
+
+        /// <summary>
+        /// Safe entry point: routes through DeliveryRider if present, or spawns a 5s SupplyDeliveryCrate timer fallback.
+        /// </summary>
+        public static void DispatchOrFallback(List<DeliveryBoxOrder> orders, float delaySeconds = 5.0f)
+        {
+            if (orders == null || orders.Count == 0) return;
+            if (Instance != null)
+            {
+                Instance.EnqueueBatch(orders);
+            }
+            else
+            {
+                var dropperGo = new GameObject("DelayedCrateDropper");
+                var dropper = dropperGo.AddComponent<DelayedCrateDropper>();
+                dropper.ScheduleDrop(orders, Mathf.Clamp(delaySeconds, 4f, 6f));
+            }
+        }
+
         public void DispatchOrder(IngredientId id, int qty)
         {
             EnqueueBatch(new List<DeliveryBoxOrder>
             {
-                new DeliveryBoxOrder { Kind = DeliveryBoxKind.Ingredient, Ingredient = id, Quantity = qty, Label = id.ToString() }
+                new DeliveryBoxOrder { Kind = DeliveryBoxKind.Ingredient, Ingredient = id, Quantity = qty, Label = $"{id} ×{qty}" }
             });
         }
 
@@ -140,7 +231,7 @@ namespace ChaiThela.Gameplay
         {
             EnqueueBatch(new List<DeliveryBoxOrder>
             {
-                new DeliveryBoxOrder { Kind = DeliveryBoxKind.Cup, Cup = type, Quantity = qty, Label = $"{type} Cups" }
+                new DeliveryBoxOrder { Kind = DeliveryBoxKind.Cup, Cup = type, Quantity = qty, Label = $"{type} Cups ×{qty}" }
             });
         }
 
@@ -149,6 +240,14 @@ namespace ChaiThela.Gameplay
             EnqueueBatch(new List<DeliveryBoxOrder>
             {
                 new DeliveryBoxOrder { Kind = DeliveryBoxKind.FoodCase, FoodCaseKindIndex = kindIndex, Quantity = 1, Label = label }
+            });
+        }
+
+        public void DispatchUpgrade(StallUpgradeId upgradeId, string label)
+        {
+            EnqueueBatch(new List<DeliveryBoxOrder>
+            {
+                new DeliveryBoxOrder { Kind = DeliveryBoxKind.StallUpgrade, UpgradeId = upgradeId, Quantity = 1, Label = label }
             });
         }
 
@@ -162,7 +261,7 @@ namespace ChaiThela.Gameplay
             }
             else
             {
-                EconomyDomain.Instance?.RaiseToast($"Queued {orders.Count} more box{(orders.Count > 1 ? "es" : "")} · Rider on the way!", GamePalette.UiBrass);
+                EconomyDomain.Instance?.RaiseToast($"Queued {orders.Count} more item{(orders.Count > 1 ? "s" : "")} · Rider on the way!", GamePalette.UiBrass);
             }
         }
 
@@ -180,7 +279,6 @@ namespace ChaiThela.Gameplay
                 _scooterRoot = BuildScooterVisual();
 
             Vector3 stallPos = ResolveActiveStallPosition();
-            // Park rider on nearest road lane parallel to stall X, dropping boxes cleanly on sidewalk beside stall!
             float dropZ = stallPos.z >= 0f ? stallPos.z - 2.1f : stallPos.z + 2.1f;
             float roadZ = stallPos.z >= 0f ? 4.6f : -4.6f;
 
@@ -197,16 +295,23 @@ namespace ChaiThela.Gameplay
             _phaseT = 0f;
 
             int count = _currentBatch.Count;
-            EconomyDomain.Instance?.RaiseToast($"KiranaKart rider dispatched ({count} box{(count > 1 ? "es" : "")})! ETA ~5s", GamePalette.UiBrass);
+            EconomyDomain.Instance?.RaiseToast($"KiranaKart rider dispatched ({count} item{(count > 1 ? "s" : "")})! ETA ~{Mathf.RoundToInt(fallbackDropDelaySeconds)}s", GamePalette.UiBrass);
         }
 
         private Vector3 ResolveActiveStallPosition()
         {
-            Vector3 playerPos = PlayerController.Instance != null ? PlayerController.Instance.transform.position : Vector3.zero;
-            Vector3 best = DropOffAnchor != null ? DropOffAnchor.position : new Vector3(-9.8f, 0.16f, 10.2f);
-            float bestD = Vector3.Distance(playerPos, best);
+            return ResolveActiveStallPositionStatic(DropOffAnchor);
+        }
 
-            var adv = Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
+        public static Vector3 ResolveActiveStallPositionStatic(Transform dropOffAnchor)
+        {
+            Vector3 playerPos = PlayerController.Instance != null ? PlayerController.Instance.transform.position : Vector3.zero;
+            Vector3 best = dropOffAnchor != null ? dropOffAnchor.position : new Vector3(-9.8f, 0.16f, 10.2f);
+            if (ThelaController.Instance != null)
+                best = ThelaController.Instance.transform.position;
+
+            float bestD = Vector3.Distance(playerPos, best);
+            var adv = UnityEngine.Object.FindAnyObjectByType<ChaiThela.Advanced.AdvancedThelaController>();
             if (adv != null)
             {
                 float dAdv = Vector3.Distance(playerPos, adv.transform.position);
@@ -228,9 +333,10 @@ namespace ChaiThela.Gameplay
                     _delivered = true;
                     _phaseT = 0f;
                     ProceduralAudioBank.Instance?.PlayHorn();
-                    SpawnStackedBoxes(_currentBatch);
+                    var crate = SpawnSupplyCrateAt(_dropBasePos, _currentBatch);
                     int n = _currentBatch != null ? _currentBatch.Count : 1;
-                    EconomyDomain.Instance?.RaiseToast($"KiranaKart arrived! {n} box{(n > 1 ? "es" : "")} stacked by your stall.", GamePalette.UiBrass);
+                    EconomyDomain.Instance?.RaiseToast($"Delivery arrived! Press [E] on crate to unpack {n} item{(n > 1 ? "s" : "")}.", GamePalette.UiBrass);
+                    NotifyDeliveryArrived(crate, n);
                 }
             }
             else if (_phaseT > 1.6f)
@@ -243,64 +349,205 @@ namespace ChaiThela.Gameplay
             }
         }
 
-        private void SpawnStackedBoxes(List<DeliveryBoxOrder> orders)
+        public static SupplyDeliveryCrate SpawnSupplyCrateAt(Vector3 basePos, List<DeliveryBoxOrder> orders)
         {
-            if (orders == null || orders.Count == 0) return;
+            if (orders == null || orders.Count == 0) return null;
 
-            // Prune destroyed references
-            for (int i = ActiveBoxes.Count - 1; i >= 0; i--)
-                if (ActiveBoxes[i] == null) ActiveBoxes.RemoveAt(i);
+            for (int i = ActiveCrates.Count - 1; i >= 0; i--)
+                if (ActiveCrates[i] == null) ActiveCrates.RemoveAt(i);
 
-            // Find current stack height right at dropBasePos (stack cleanly on top of any unopened boxes!)
-            const float boxH = 0.34f;
+            const float crateH = 0.38f;
             int stackIndex = 0;
-            for (int i = 0; i < ActiveBoxes.Count; i++)
+            for (int i = 0; i < ActiveCrates.Count; i++)
             {
-                Vector3 p = ActiveBoxes[i].transform.position;
-                if (Vector2.Distance(new Vector2(p.x, p.z), new Vector2(_dropBasePos.x, _dropBasePos.z)) < 0.7f)
+                Vector3 p = ActiveCrates[i].transform.position;
+                if (Vector2.Distance(new Vector2(p.x, p.z), new Vector2(basePos.x, basePos.z)) < 0.75f)
                     stackIndex++;
             }
 
+            bool hasUpgrade = false;
+            bool hasCase = false;
             for (int i = 0; i < orders.Count; i++)
             {
-                var ord = orders[i];
-                bool isCase = ord.Kind == DeliveryBoxKind.FoodCase;
-                float curH = isCase ? 0.38f : boxH;
-                Vector3 size = isCase ? new Vector3(0.56f, curH, 0.46f) : new Vector3(0.46f, boxH, 0.42f);
-
-                // Subtle organic alternating yaw so stacked boxes feel physically real & readable!
-                float yaw = (stackIndex % 2 == 0 ? 1f : -1f) * Random.Range(2f, 8f);
-                Vector3 pos = new Vector3(_dropBasePos.x, _dropBasePos.y + curH * 0.5f + stackIndex * 0.355f, _dropBasePos.z);
-
-                Color boxCol = isCase ? GamePalette.RoyalTeal
-                             : ord.Kind == DeliveryBoxKind.Cup ? GamePalette.WallCream
-                             : GamePalette.WallOchre;
-                Color bandCol = isCase ? GamePalette.Marigold
-                              : ord.Kind == DeliveryBoxKind.Cup ? GamePalette.RoyalTeal
-                              : GamePalette.Vermilion;
-
-                var crate = ProceduralMeshFactory.MakePrimitive($"DeliveryBox_{ord.Label}_{i}", PrimitiveType.Cube,
-                    GamePalette.MakeToon($"Mat_Box_{ord.Kind}", boxCol, 0.14f, 0.06f, 0.0038f),
-                    null, pos, new Vector3(0f, yaw, 0f), size, true);
-                ProceduralMeshFactory.MakePrimitive("BoxBand", PrimitiveType.Cube,
-                    GamePalette.MakeToon($"Mat_BoxBand_{ord.Kind}", bandCol),
-                    crate.transform, new Vector3(0f, 0.04f, 0f), Vector3.zero, new Vector3(1.03f, 0.18f, 1.03f));
-
-                var dc = crate.AddComponent<DeliveryCrate>();
-                dc.BoxKind = ord.Kind;
-                dc.Ingredient = ord.Ingredient;
-                dc.Quantity = ord.Quantity;
-                dc.FoodCaseKindIndex = ord.FoodCaseKindIndex;
-                dc.BoxLabel = ord.Label;
-                if (ord.Kind == DeliveryBoxKind.Cup)
-                {
-                    dc.BonusCupType = ord.Cup;
-                    dc.BonusCupQty = ord.Quantity;
-                }
-
-                ActiveBoxes.Add(dc);
-                stackIndex++;
+                if (orders[i].Kind == DeliveryBoxKind.StallUpgrade) hasUpgrade = true;
+                if (orders[i].Kind == DeliveryBoxKind.FoodCase) hasCase = true;
             }
+
+            Vector3 size = (hasUpgrade || hasCase)
+                ? new Vector3(0.58f, crateH + 0.04f, 0.48f)
+                : new Vector3(0.50f, crateH, 0.44f);
+            float yaw = (stackIndex % 2 == 0 ? 1f : -1f) * UnityEngine.Random.Range(2f, 7f);
+            Vector3 pos = new Vector3(basePos.x, basePos.y + size.y * 0.5f + stackIndex * 0.40f, basePos.z);
+
+            Color boxCol = hasUpgrade ? GamePalette.Saffron : hasCase ? GamePalette.RoyalTeal : GamePalette.WallOchre;
+            Color bandCol = hasUpgrade ? GamePalette.UiEspresso : hasCase ? GamePalette.Marigold : GamePalette.Vermilion;
+
+            var crateGo = ProceduralMeshFactory.MakePrimitive($"SupplyDeliveryCrate_{stackIndex}", PrimitiveType.Cube,
+                GamePalette.MakeToon($"Mat_SupplyCrate_{(hasUpgrade ? "Upg" : hasCase ? "Case" : "Std")}", boxCol, 0.14f, 0.08f, 0.0038f),
+                null, pos, new Vector3(0f, yaw, 0f), size, true);
+            ProceduralMeshFactory.MakePrimitive("CrateBand", PrimitiveType.Cube,
+                GamePalette.MakeToon($"Mat_SupplyBand_{(hasUpgrade ? "Upg" : hasCase ? "Case" : "Std")}", bandCol),
+                crateGo.transform, new Vector3(0f, 0.05f, 0f), Vector3.zero, new Vector3(1.03f, 0.18f, 1.03f));
+
+            var crate = crateGo.AddComponent<SupplyDeliveryCrate>();
+            string label = hasUpgrade ? "Stall Upgrade Crate" : hasCase ? "Food Case Crate" : "Kirana/Mandi Supply Crate";
+            crate.SetOrders(orders, label);
+            ActiveCrates.Add(crate);
+            return crate;
+        }
+
+        /// <summary>
+        /// Physically spawns unlocked Tier-1 upgrades onto or beside the active thela.
+        /// Safe to call even if an object of that upgrade type already exists in the scene.
+        /// </summary>
+        public static void SpawnStallUpgradeOnCart(StallUpgradeId upgradeId)
+        {
+            Transform stall = ThelaController.Instance != null ? ThelaController.Instance.transform : null;
+            Vector3 stallPos = stall != null ? stall.position : ResolveActiveStallPositionStatic(null);
+            Vector3 right = stall != null ? stall.right : Vector3.right;
+            Vector3 forward = stall != null ? stall.forward : Vector3.forward;
+
+            switch (upgradeId)
+            {
+                case StallUpgradeId.ElaichiDabba:
+                    SpawnSpiceDabbaIfMissing(IngredientId.Elaichi, "Elaichi Dabba", stall, stallPos + right * 0.52f + Vector3.up * 0.98f + forward * 0.08f, GamePalette.ElaichiGreen);
+                    break;
+                case StallUpgradeId.KaliMirchDabba:
+                    SpawnSpiceDabbaIfMissing(IngredientId.KaliMirch, "Kali Mirch Dabba", stall, stallPos + right * 0.68f + Vector3.up * 0.98f + forward * 0.08f, GamePalette.PepperDark);
+                    break;
+                case StallUpgradeId.GudDabba:
+                    SpawnSpiceDabbaIfMissing(IngredientId.Gud, "Gud (Jaggery) Dabba", stall, stallPos + right * 0.84f + Vector3.up * 0.98f + forward * 0.08f, GamePalette.Saffron);
+                    break;
+                case StallUpgradeId.ServingTray:
+                    SpawnServingTrayOnCart(stall, stallPos - right * 0.35f + Vector3.up * 0.98f + forward * 0.16f);
+                    break;
+                case StallUpgradeId.ExtraStools:
+                    SpawnExtraStoolsByCart(stallPos, right, forward);
+                    break;
+                case StallUpgradeId.BrassBell:
+                    SpawnBrassBellOnCart(stall, stallPos + right * 0.18f + Vector3.up * 1.02f + forward * 0.28f);
+                    break;
+            }
+
+            OnUpgradeSpawned?.Invoke(upgradeId);
+        }
+
+        private static void SpawnSpiceDabbaIfMissing(IngredientId ing, string displayName, Transform parent, Vector3 worldPos, Color fillColor)
+        {
+#if UNITY_6000_4_OR_NEWER
+            var existing = UnityEngine.Object.FindObjectsByType<IngredientDabba>();
+#else
+            var existing = UnityEngine.Object.FindObjectsByType<IngredientDabba>(FindObjectsSortMode.None);
+#endif
+            for (int i = 0; i < existing.Length; i++)
+            {
+                if (existing[i] != null && existing[i].Ingredient == ing)
+                {
+                    existing[i].gameObject.SetActive(true);
+                    existing[i].RefillPulse();
+                    return;
+                }
+            }
+
+            var go = new GameObject($"Dabba_{ing}_Unlocked");
+            go.transform.position = worldPos;
+            if (parent != null) go.transform.SetParent(parent, true);
+
+            ProceduralMeshFactory.MakePrimitive("TinBody", PrimitiveType.Cylinder,
+                GamePalette.MakeToon($"Mat_Tin_{ing}", GamePalette.Brass, 0.25f, 0.4f, 0.0025f),
+                go.transform, new Vector3(0f, 0.045f, 0f), Vector3.zero, new Vector3(0.11f, 0.045f, 0.11f));
+            var mound = ProceduralMeshFactory.MakePrimitive("FillMound", PrimitiveType.Sphere,
+                GamePalette.MakeToon($"Mat_Fill_{ing}", fillColor, 0.12f, 0.05f, 0f),
+                go.transform, new Vector3(0f, 0.082f, 0f), Vector3.zero, new Vector3(0.085f, 0.032f, 0.085f));
+
+            var bc = go.AddComponent<BoxCollider>();
+            bc.size = new Vector3(0.13f, 0.12f, 0.13f);
+            bc.center = new Vector3(0f, 0.06f, 0f);
+
+            var dabba = go.AddComponent<IngredientDabba>();
+            dabba.Ingredient = ing;
+            dabba.DisplayName = displayName;
+            dabba.FillMound = mound.transform;
+            dabba.MaxDisplayStock = 18;
+            dabba.RefillPulse();
+        }
+
+        private static void SpawnServingTrayOnCart(Transform parent, Vector3 worldPos)
+        {
+            var go = new GameObject("ServingTray_Unlocked");
+            go.transform.position = worldPos;
+            if (parent != null) go.transform.SetParent(parent, true);
+
+            ProceduralMeshFactory.MakePrimitive("TrayBase", PrimitiveType.Cube,
+                GamePalette.MakeToon("Mat_TrayUnlocked", GamePalette.Brass, 0.3f, 0.5f, 0.0025f),
+                go.transform, Vector3.zero, Vector3.zero, new Vector3(0.36f, 0.022f, 0.26f));
+            var bc = go.AddComponent<BoxCollider>();
+            bc.size = new Vector3(0.38f, 0.06f, 0.28f);
+            bc.center = new Vector3(0f, 0.02f, 0f);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 0.6f;
+
+            var tray = go.AddComponent<ServingTray>();
+            tray.DisplayName = "Brass Serving Tray";
+            Effects.ProceduralAnimDirector.PlaySnapBounce(go.transform);
+        }
+
+        private static void SpawnExtraStoolsByCart(Vector3 stallPos, Vector3 right, Vector3 forward)
+        {
+            Vector3[] offsets =
+            {
+                forward * 2.15f - right * 1.65f,
+                forward * 2.15f + right * 1.65f
+            };
+            for (int s = 0; s < offsets.Length; s++)
+            {
+                Vector3 pos = stallPos + offsets[s];
+                pos.y = 0.16f;
+                var go = new GameObject($"Furn_ExtraStool_{s + 1}");
+                go.transform.position = pos;
+                var mat = GamePalette.MakeToon($"Mat_ExtraStool_{s}", GamePalette.RoyalTeal, 0.22f, 0.25f, 0.003f);
+                ProceduralMeshFactory.MakePart("Seat", ProceduralMeshFactory.CreateStoolTopMesh(), mat, go.transform, new Vector3(0f, 0.38f, 0f), Vector3.zero, Vector3.one);
+                Vector3[] legs = { new(-0.11f, 0.19f, -0.11f), new(0.11f, 0.19f, -0.11f), new(-0.11f, 0.19f, 0.11f), new(0.11f, 0.19f, 0.11f) };
+                for (int i = 0; i < 4; i++)
+                    ProceduralMeshFactory.MakePrimitive($"Leg_{i}", PrimitiveType.Cube, mat, go.transform, legs[i], Vector3.zero, new Vector3(0.045f, 0.38f, 0.045f));
+                var bc = go.AddComponent<BoxCollider>();
+                bc.size = new Vector3(0.35f, 0.43f, 0.35f);
+                bc.center = new Vector3(0f, 0.215f, 0f);
+                go.AddComponent<Rigidbody>().isKinematic = true;
+                var g = go.AddComponent<GrabbableItem>();
+                g.Kind = ToolKind.Furniture;
+                g.DisplayName = "Customer Stool";
+                g.PlaceableOnFloor = true;
+                go.AddComponent<SeatSpot>().SeatHeight = 0.42f;
+            }
+            if (EconomyDomain.Instance != null)
+                EconomyDomain.Instance.SetSeatingCount(EconomyDomain.Instance.SeatingCount + 2);
+        }
+
+        private static void SpawnBrassBellOnCart(Transform parent, Vector3 worldPos)
+        {
+            var existing = UnityEngine.Object.FindAnyObjectByType<BrassBellInteract>();
+            if (existing != null)
+            {
+                existing.gameObject.SetActive(true);
+                Effects.ProceduralAnimDirector.PlaySnapBounce(existing.transform);
+                return;
+            }
+            var go = new GameObject("BrassBell_Unlocked");
+            go.transform.position = worldPos;
+            if (parent != null) go.transform.SetParent(parent, true);
+
+            ProceduralMeshFactory.MakePrimitive("BellBase", PrimitiveType.Cylinder,
+                GamePalette.MakeToon("Mat_BellBase", GamePalette.OutlineInk),
+                go.transform, new Vector3(0f, 0.012f, 0f), Vector3.zero, new Vector3(0.11f, 0.012f, 0.11f));
+            ProceduralMeshFactory.MakePrimitive("BellDome", PrimitiveType.Sphere,
+                GamePalette.MakeToon("Mat_BellDome", GamePalette.Brass, 0.35f, 0.6f, 0.002f),
+                go.transform, new Vector3(0f, 0.055f, 0f), Vector3.zero, new Vector3(0.095f, 0.075f, 0.095f));
+            var bc = go.AddComponent<BoxCollider>();
+            bc.size = new Vector3(0.13f, 0.11f, 0.13f);
+            bc.center = new Vector3(0f, 0.055f, 0f);
+            go.AddComponent<BrassBellInteract>();
+            Effects.ProceduralAnimDirector.PlaySnapBounce(go.transform);
         }
 
         private GameObject BuildScooterVisual()

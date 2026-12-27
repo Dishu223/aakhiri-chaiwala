@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11bf8886e66b19d4e8c6f00a2c5bcbbb, type: 3}
+  m_Name: Profile_MilkJug
+  m_EditorClassIdentifier: Assembly-CSharp::ChaiThela.Systemic.Foundation.AssetItemProfileSO
+  AssetId: milk_jug
+  DisplayName: Milk Jug (1000ml)
+  Kind: 15
+  ShopPriceINR: 160
+  IsConsumable: 0
+  DimensionsMm: {x: 135, y: 215, z: 135}
+  RimDiameterMm: 110
+  AutoNormalizeScaleOnAwake: 1
+  NonUniformScaleNormalize: 0
+  CapacityMl: 1000
+  StandardPortionMl: 100
+  AcceptedMatter: 1
+  CanCarryOtherItems: 0
+  CarrierMaxSlots: 0
+  CarrierRadiusM: 0.02
+  CarrierSurfaceTopOffsetM: 0.015
+  StackTag: 
+  MaxStackCount: 1
+  StackVerticalStepM: 0.02
+  CanActAsLid: 0
+  AcceptsLidCover: 1
+  IsHeatSafe: 0
+  IsFridgeSafe: 1
+  IsInsulated: 0
+  InitialTempC: 26
+  MaterialKind: 0
+  IsDisposable: 0
+  ShatterImpulseThreshold: 4.2
+  StorageUnits: 4
+  IsStorageBox: 0
+  BoxMaxUnits: 0

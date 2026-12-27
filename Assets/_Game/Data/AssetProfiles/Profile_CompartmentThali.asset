@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11bf8886e66b19d4e8c6f00a2c5bcbbb, type: 3}
+  m_Name: Profile_CompartmentThali
+  m_EditorClassIdentifier: Assembly-CSharp::ChaiThela.Systemic.Foundation.AssetItemProfileSO
+  AssetId: compartment_thali
+  DisplayName: Compartment Thali
+  Kind: 2
+  ShopPriceINR: 120
+  IsConsumable: 0
+  DimensionsMm: {x: 320, y: 28, z: 320}
+  RimDiameterMm: 320
+  AutoNormalizeScaleOnAwake: 1
+  NonUniformScaleNormalize: 0
+  CapacityMl: 0
+  StandardPortionMl: 100
+  AcceptedMatter: 30
+  CanCarryOtherItems: 1
+  CarrierMaxSlots: 4
+  CarrierRadiusM: 0.105
+  CarrierSurfaceTopOffsetM: 0.015
+  StackTag: compartment_thali
+  MaxStackCount: 6
+  StackVerticalStepM: 0.016
+  CanActAsLid: 1
+  AcceptsLidCover: 0
+  IsHeatSafe: 0
+  IsFridgeSafe: 1
+  IsInsulated: 0
+  InitialTempC: 26
+  MaterialKind: 0
+  IsDisposable: 0
+  ShatterImpulseThreshold: 4.2
+  StorageUnits: 3
+  IsStorageBox: 0
+  BoxMaxUnits: 0

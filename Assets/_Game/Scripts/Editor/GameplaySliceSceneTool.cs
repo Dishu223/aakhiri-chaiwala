@@ -202,7 +202,7 @@ namespace ChaiThela.EditorTools
             for (int i = sampleProps.Length - 1; i >= 0; i--)
             {
                 if (sampleProps[i] == null) continue;
-                if (sampleProps[i].CurrentShelfSlot != null) sampleProps[i].CurrentShelfSlot.DetachItem();
+                if (sampleProps[i].CurrentShelfSlot != null) sampleProps[i].CurrentShelfSlot.ClearSlot();
                 Object.DestroyImmediate(sampleProps[i].gameObject);
             }
         }
@@ -221,6 +221,12 @@ namespace ChaiThela.EditorTools
                 GamePalette.MakeToon("Mat_T1Cyl", GamePalette.CylinderRed, 0.24f, 0.28f, 0.003f),
                 t1.transform, new Vector3(-0.42f, 0.12f, 0.0f), Vector3.zero, Vector3.one * 0.72f, false);
             BlenderAssetIntegrator.TryAttachByKey(cyl, "GasCylinder", Vector3.zero, Vector3.zero, 0.58f, true, true);
+            if (cyl.GetComponent<BoxCollider>() == null)
+            {
+                var cc = cyl.AddComponent<BoxCollider>();
+                cc.size = new Vector3(0.32f, 0.58f, 0.32f); cc.center = new Vector3(0f, 0.29f, 0f);
+            }
+            cyl.AddComponent<LPGCylinderConnector>();
 
             // 2. 1-Burner Gas Stove + Patila on Left Open Deck
             var patila = BuildStarterStoveAndPatila(t1.transform, new Vector3(-0.46f, deckY, 0.14f), steelMat, brassMat, ironMat);
@@ -233,12 +239,12 @@ namespace ChaiThela.EditorTools
                 t1.transform, new Vector3(0.16f, deckY + 0.005f, 0.20f), Vector3.zero, new Vector3(0.24f, 0.010f, 0.22f));
             BuildStarterSpoon(t1.transform, brassMat, steelMat, new Vector3(0.16f, deckY + 0.022f, 0.20f));
 
-            BuildStarterTray(t1.transform, brassMat, woodMat, new Vector3(0.46f, deckY + 0.006f, 0.16f));
+            // Pure-chai starter cart: Serving Tray relocated to ChaiGodown_Storeroom!
 
             // 4. Three Cup Stack Dispensers neatly lined up on Right Deck edge
             BuildStarterCupStack(t1.transform, CupType.Kulhad,       "Kulhad Stack",    new Vector3(0.58f, deckY, -0.08f));
             BuildStarterCupStack(t1.transform, CupType.CuttingGlass, "Cutting Glasses", new Vector3(0.58f, deckY, -0.24f));
-            BuildStarterCupStack(t1.transform, CupType.Paper,        "Paper Cups",      new Vector3(0.42f, deckY, -0.24f));
+            // Pure-chai starter cart: Paper Cups relocated to ChaiGodown_Storeroom (Cutting Glass + Kulhad kept!)
 
             // 5. Find Tier 1's Center Frame Bay (Multi-Tier Small Shelf, 6 slots!) and snap Jugs + Dabbe cleanly into it!
             var bay = t1.GetComponentInChildren<ThelaFrameBay>(true);
@@ -365,6 +371,19 @@ namespace ChaiThela.EditorTools
             knob.FlameLight = fLight;
             patila.LinkedGasKnob = knob;
 
+            var modBurner = stove.AddComponent<ModularGasBurner>();
+            modBurner.BurnerName = "Starter Gas Burner";
+            modBurner.BlueFlameVisual = flame;
+            var mountGo = new GameObject("BurnerGrateMount");
+            mountGo.transform.SetParent(stove.transform, false);
+            mountGo.transform.localPosition = new Vector3(0f, 0.102f, 0f);
+            var mountCol = mountGo.AddComponent<BoxCollider>();
+            mountCol.size = new Vector3(0.24f, 0.06f, 0.24f);
+            var mountSlot = mountGo.AddComponent<BurnerMountSlot>();
+            mountSlot.SlotLabel = "Starter Gas Burner";
+            mountSlot.LinkedBurner = modBurner;
+            mountSlot.MountPoint = mountGo.transform;
+            mountSlot.LegacyPatila = patila;
             SystemicItemBridge.EnsurePlaceable(stove, "gas_stove_1burner", ProductCategory.CookwareAndKettle, ItemSizeTier.Medium, 3.8f, new Vector2(0.34f, 0.32f), true, "1-Burner Gas Stove");
             return patila;
         }
@@ -523,7 +542,7 @@ namespace ChaiThela.EditorTools
             go.AddComponent<Rigidbody>().isKinematic = true;
 
             var tray = go.AddComponent<ServingTray>();
-            tray.Kind = ToolKind.ServingTray;
+            tray.Kind = ToolKind.Tray;
             tray.DisplayName = "Serving Tray";
             tray.HomeAnchor = parent;
             tray.HeldLocalPos = new Vector3(0.0f, -0.26f, 0.56f);

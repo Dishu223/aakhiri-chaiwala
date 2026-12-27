@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11bf8886e66b19d4e8c6f00a2c5bcbbb, type: 3}
+  m_Name: Profile_ClayKulhad
+  m_EditorClassIdentifier: Assembly-CSharp::ChaiThela.Systemic.Foundation.AssetItemProfileSO
+  AssetId: clay_kulhad
+  DisplayName: Clay Kulhad (150ml)
+  Kind: 6
+  ShopPriceINR: 8
+  IsConsumable: 1
+  DimensionsMm: {x: 74, y: 88, z: 74}
+  RimDiameterMm: 74
+  AutoNormalizeScaleOnAwake: 1
+  NonUniformScaleNormalize: 0
+  CapacityMl: 150
+  StandardPortionMl: 100
+  AcceptedMatter: 1
+  CanCarryOtherItems: 0
+  CarrierMaxSlots: 0
+  CarrierRadiusM: 0.02
+  CarrierSurfaceTopOffsetM: 0.015
+  StackTag: clay_kulhad
+  MaxStackCount: 6
+  StackVerticalStepM: 0.038
+  CanActAsLid: 0
+  AcceptsLidCover: 1
+  IsHeatSafe: 0
+  IsFridgeSafe: 1
+  IsInsulated: 1
+  InitialTempC: 26
+  MaterialKind: 4
+  IsDisposable: 1
+  ShatterImpulseThreshold: 4.2
+  StorageUnits: 1
+  IsStorageBox: 0
+  BoxMaxUnits: 0

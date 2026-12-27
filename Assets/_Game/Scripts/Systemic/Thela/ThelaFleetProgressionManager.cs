@@ -131,7 +131,7 @@ namespace ChaiThela.Systemic
                     var p = allPlaceables[i];
                     if (p == null) continue;
                     // Detach from old shelf slots cleanly before reparenting
-                    if (p.CurrentShelfSlot != null) p.CurrentShelfSlot.DetachItem();
+                    if (p.CurrentShelfSlot != null) p.CurrentShelfSlot.ClearSlot();
                     // Only migrate top-level items (skip children of another PlaceableItem, like Patila on Stove)
                     if (p.transform.parent != null && p.transform.parent.GetComponentInParent<PlaceableItem>() != null)
                         continue;

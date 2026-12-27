@@ -11,6 +11,7 @@ namespace ChaiThela.Sprint1
     /// #78 Cash Note Jar: watches EconomyDomain.Instance.CashINR and spawns visual
     /// folded ₹ note layers dynamically (unlimited capacity, visually capped stack).
     /// Plays a celebratory *Bohani* toast on the first sale!
+    /// Phase 3: Adds NotifyCashPayment for distinct tactile Cash vs UPI feedback.
     /// </summary>
     public class CashNoteJar : MonoBehaviour, IInteractable
     {
@@ -26,6 +27,8 @@ namespace ChaiThela.Sprint1
         private Material[] _noteMaterials;
         private int _lastCashINR = -1;
         private int _lastCupsServed = 0;
+        private Vector3 _baseScale;
+        private float _pulseTimer;
 
         public string PromptTitle
         {
@@ -40,6 +43,7 @@ namespace ChaiThela.Sprint1
 
         private void Awake()
         {
+            _baseScale = transform.localScale;
             if (NoteStackRoot == null)
             {
                 var root = new GameObject("NoteStackRoot");
@@ -56,6 +60,18 @@ namespace ChaiThela.Sprint1
                 GamePalette.MakeToon("Mat_Note200", GamePalette.Saffron, 0.1f, 0.05f, 0.001f),
                 GamePalette.MakeToon("Mat_Note500", GamePalette.WallIndigo, 0.1f, 0.05f, 0.001f)
             };
+        }
+
+        private void Update()
+        {
+            if (_pulseTimer > 0f)
+            {
+                _pulseTimer = Mathf.Max(0f, _pulseTimer - Time.deltaTime);
+                float u = 1f - (_pulseTimer / 0.25f);
+                float s = 1f + Mathf.Sin(u * Mathf.PI) * 0.12f;
+                transform.localScale = _baseScale * s;
+                if (_pulseTimer <= 0f) transform.localScale = _baseScale;
+            }
         }
 
         private void OnEnable()
@@ -94,6 +110,17 @@ namespace ChaiThela.Sprint1
         }
 
         public void OnSecondaryInteract(PlayerInteractor interactor) { }
+
+        /// <summary>
+        /// Tactile feedback when a customer drops cash directly into the jar.
+        /// </summary>
+        public void NotifyCashPayment(int amountINR)
+        {
+            _pulseTimer = 0.25f;
+            ProceduralAudioBank.Instance?.PlayCashCascade();
+            SyncJar();
+            EconomyDomain.Instance?.RaiseToast($"Cash Jar: +₹{amountINR} note dropped!", GamePalette.UiBrass);
+        }
 
         private void HandleEconomyChanged() => SyncJar();
 

@@ -5,13 +5,15 @@ using ChaiThela.Core;
 using ChaiThela.Domain;
 using ChaiThela.Gameplay;
 using ChaiThela.UI;
+using ChaiThela.World;
 
 namespace ChaiThela.Sprint1
 {
     /// <summary>
     /// #76: End-of-day Thermal Hisab Receipt UI.
-    /// Screen-Space Overlay receipt card (sortingOrder = 180) displaying itemized paper ledger,
-    /// surgery savings progress bar toward ₹1,50,000, and START NEXT DAY button. Zero OnGUI!
+    /// Screen-Space Overlay receipt card (sortingOrder = 180) displaying itemized daily stats:
+    /// Cups Served, Perfect Kadak Cups, Gross Sales, Tips, Restock Spend, Rent, Net Profit,
+    /// Reputation Change, Surgery Fund progress bar, and "Start Day N+1 (Sleep to Dawn)" button.
     /// </summary>
     public class ThermalHisabUI : MonoBehaviour
     {
@@ -21,13 +23,17 @@ namespace ChaiThela.Sprint1
         private Canvas _canvas;
         private GameObject _root;
         private Text _headerText;
+        private Text _cupsValText;
+        private Text _kadakValText;
         private Text _salesValText;
         private Text _tipsValText;
-        private Text _expensesValText;
+        private Text _restockValText;
         private Text _rentValText;
         private Text _netValText;
+        private Text _repValText;
         private Text _cashValText;
         private Text _goalLabelText;
+        private Text _nextDayBtnText;
         private RectTransform _progressFill;
 
         public System.Action OnStartNextDayClicked;
@@ -72,43 +78,46 @@ namespace ChaiThela.Sprint1
             rootRt.offsetMax = Vector2.zero;
             _root.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.66f);
 
-            // Receipt paper card
+            // Receipt paper card (expanded cleanly for itemized Phase 3 stats)
             var card = UIThemeFactory.CreatePanel("ReceiptCard", _root.transform,
                 GamePalette.UiParchment,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(430f, 540f), true, 14);
+                Vector2.zero, new Vector2(440f, 640f), true, 14);
             UIThemeFactory.AddBrassBorder(card, GamePalette.UiBrass, 2.5f, 14);
 
             _headerText = UIThemeFactory.CreateFixedText("Header", card, "SHARMA CHAI THELA · DAY 1", 21,
                 GamePalette.UiEspresso, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -26f), new Vector2(380f, 32f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                new Vector2(0f, -26f), new Vector2(390f, 32f), TextAnchor.MiddleCenter, FontStyle.Bold);
 
             UIThemeFactory.CreateFixedText("SubHeader", card, "THERMAL HISAB RECEIPT", 12,
                 GamePalette.UiMutedText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -56f), new Vector2(380f, 20f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                new Vector2(0f, -56f), new Vector2(390f, 20f), TextAnchor.MiddleCenter, FontStyle.Bold);
 
-            UIThemeFactory.CreateDivider("TopDiv", card, GamePalette.UiBrass, new Vector2(0f, 185f), 360f, true);
+            UIThemeFactory.CreateDivider("TopDiv", card, GamePalette.UiBrass, new Vector2(0f, 232f), 370f, true);
 
-            _salesValText = CreateRow(card, "Sales", "Chai & Snacks Sales", 142f, GamePalette.UiEspresso);
-            _tipsValText = CreateRow(card, "Tips", "Customer Tips", 108f, GamePalette.UiSage);
-            _expensesValText = CreateRow(card, "Expenses", "Supplies & Expenses", 74f, GamePalette.UiVermilion);
-            _rentValText = CreateRow(card, "Rent", "Daily Thela Rent", 40f, GamePalette.UiVermilion);
+            _cupsValText = CreateRow(card, "Cups", "Cups Served", 198f, GamePalette.UiEspresso);
+            _kadakValText = CreateRow(card, "Kadak", "Perfect Kadak Cups", 168f, GamePalette.UiSage);
+            _salesValText = CreateRow(card, "Sales", "Gross Sales", 132f, GamePalette.UiEspresso);
+            _tipsValText = CreateRow(card, "Tips", "Customer Tips", 102f, GamePalette.UiSage);
+            _restockValText = CreateRow(card, "Restock", "Restock Spend", 72f, GamePalette.UiVermilion);
+            _rentValText = CreateRow(card, "Rent", "Daily Thela Rent", 42f, GamePalette.UiVermilion);
 
-            UIThemeFactory.CreateDivider("MidDiv", card, GamePalette.UiBrass, new Vector2(0f, 10f), 360f, false);
+            UIThemeFactory.CreateDivider("MidDiv", card, GamePalette.UiBrass, new Vector2(0f, 12f), 370f, false);
 
-            _netValText = CreateRow(card, "Net", "Net Profit Today", -22f, GamePalette.UiEspresso, true);
-            _cashValText = CreateRow(card, "Cash", "Cash In Hand", -58f, GamePalette.UiEspresso, true);
-            UIThemeFactory.CreateDivider("CashUnderline", card, GamePalette.UiBrass, new Vector2(0f, -76f), 350f, false);
+            _netValText = CreateRow(card, "Net", "Net Profit Today", -20f, GamePalette.UiEspresso, true);
+            _repValText = CreateRow(card, "Rep", "Reputation Change", -54f, GamePalette.UiEspresso, true);
+            _cashValText = CreateRow(card, "Cash", "Cash In Hand", -88f, GamePalette.UiEspresso, true);
+            UIThemeFactory.CreateDivider("CashUnderline", card, GamePalette.UiBrass, new Vector2(0f, -108f), 360f, false);
 
             // Surgery savings progress bar toward ₹1,50,000
             _goalLabelText = UIThemeFactory.CreateFixedText("GoalLabel", card, "SURGERY FUND · ₹0 / ₹1,50,000", 13,
                 GamePalette.UiEspressoSoft, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -112f), new Vector2(360f, 24f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                new Vector2(0f, -142f), new Vector2(370f, 24f), TextAnchor.MiddleCenter, FontStyle.Bold);
 
             var track = UIThemeFactory.CreatePanel("ProgressTrack", card,
                 GamePalette.UiParchmentDark,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -142f), new Vector2(350f, 20f), false, 9);
+                new Vector2(0f, -172f), new Vector2(360f, 20f), false, 9);
             var trackImg = track.GetComponent<Image>();
             if (trackImg != null) trackImg.raycastTarget = false;
 
@@ -126,42 +135,78 @@ namespace ChaiThela.Sprint1
             fillImg.color = GamePalette.UiSage;
             fillImg.raycastTarget = false;
 
-            var btn = UIThemeFactory.CreateStyledButton("StartNextDayBtn", card, "START NEXT DAY",
-                GamePalette.UiSage, GamePalette.UiParchment, new Vector2(0f, -210f), new Vector2(260f, 48f), 16);
-            btn.onClick.AddListener(HideAndContinue);
+            var btn = UIThemeFactory.CreateStyledButton("StartNextDayBtn", card, "Start Day 2 (Sleep to Dawn)",
+                GamePalette.UiSage, GamePalette.UiParchment, new Vector2(0f, -252f), new Vector2(320f, 52f), 15);
+            _nextDayBtnText = btn.GetComponentInChildren<Text>();
+            btn.onClick.AddListener(HideAndStartNextDay);
         }
 
         private Text CreateRow(RectTransform card, string name, string label, float yPos, Color col, bool bold = false)
         {
-            int fontSize = bold ? 16 : 15;
+            int fontSize = bold ? 16 : 14;
             FontStyle style = bold ? FontStyle.Bold : FontStyle.Normal;
 
             UIThemeFactory.CreateFixedText($"{name}_Label", card, label, fontSize, col,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(-175f, yPos), new Vector2(220f, 28f), TextAnchor.MiddleLeft, style);
+                new Vector2(-180f, yPos), new Vector2(220f, 26f), TextAnchor.MiddleLeft, style);
 
             return UIThemeFactory.CreateFixedText($"{name}_Value", card, "", fontSize, col,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(175f, yPos), new Vector2(130f, 28f), TextAnchor.MiddleRight, style);
+                new Vector2(180f, yPos), new Vector2(140f, 26f), TextAnchor.MiddleRight, style);
         }
 
+        /// <summary>
+        /// Backward-compatible legacy overload.
+        /// </summary>
         public void ShowEndOfDayReceipt(int day, int sales, int tips, int expenses, int rent, int cash)
         {
-            if (_root == null) BuildUI();
-            int net = sales + tips - expenses - rent;
+            var econ = EconomyDomain.Instance;
+            var report = new DailyHisabReport
+            {
+                Day = day,
+                CupsServed = econ != null ? econ.CupsServedToday : 0,
+                PerfectKadakCups = econ != null ? econ.PerfectKadakCupsToday : 0,
+                UnstrainedCups = econ != null ? econ.UnstrainedCupsToday : 0,
+                AngryWalkouts = econ != null ? econ.AngryWalkoutsToday : 0,
+                GrossSalesINR = sales,
+                TipsINR = tips,
+                RestockSpendINR = expenses,
+                RentINR = rent,
+                NetProfitINR = sales + tips - expenses - rent,
+                ReputationDelta = econ != null ? econ.TodayReputationDelta : 0f,
+                ReputationTotal = econ != null ? econ.Reputation : 50f,
+                CashInHandINR = cash
+            };
+            ShowEndOfDayReceipt(report);
+        }
 
-            _headerText.text = $"SHARMA CHAI THELA · DAY {day}";
-            _salesValText.text = $"+₹{sales:N0}";
-            _tipsValText.text = $"+₹{tips:N0}";
-            _expensesValText.text = $"-₹{expenses:N0}";
-            _rentValText.text = $"-₹{rent:N0}";
-            _netValText.text = $"{(net >= 0 ? "+" : "-")}₹{Mathf.Abs(net):N0}";
-            _cashValText.text = $"₹{cash:N0}";
+        public void ShowEndOfDayReceipt(DailyHisabReport report)
+        {
+            if (_root == null) BuildUI();
+
+            _headerText.text = $"SHARMA CHAI THELA · DAY {report.Day}";
+            _cupsValText.text = $"{report.CupsServed}";
+            _kadakValText.text = $"{report.PerfectKadakCups}";
+            _salesValText.text = $"+₹{report.GrossSalesINR:N0}";
+            _tipsValText.text = $"+₹{report.TipsINR:N0}";
+            _restockValText.text = $"-₹{report.RestockSpendINR:N0}";
+            _rentValText.text = $"-₹{report.RentINR:N0}";
+            _netValText.text = $"{(report.NetProfitINR >= 0 ? "+" : "-")}₹{Mathf.Abs(report.NetProfitINR):N0}";
+            _netValText.color = report.NetProfitINR >= 0 ? GamePalette.UiSage : GamePalette.UiVermilion;
+
+            string repSign = report.ReputationDelta >= 0f ? "+" : "";
+            _repValText.text = $"{repSign}{report.ReputationDelta:0.0} ({report.ReputationTotal:0})";
+            _repValText.color = report.ReputationDelta >= 0f ? GamePalette.UiSage : GamePalette.UiVermilion;
+
+            _cashValText.text = $"₹{report.CashInHandINR:N0}";
 
             int goal = EconomyDomain.Instance != null ? EconomyDomain.Instance.SurgeryGoalINR : SurgeryGoalINR;
-            float pct = Mathf.Clamp01((float)cash / Mathf.Max(1, goal));
-            _goalLabelText.text = $"SURGERY FUND · ₹{cash:N0} / ₹{goal:N0} ({Mathf.RoundToInt(pct * 100)}%)";
+            float pct = Mathf.Clamp01((float)report.CashInHandINR / Mathf.Max(1, goal));
+            _goalLabelText.text = $"SURGERY FUND · ₹{report.CashInHandINR:N0} / ₹{goal:N0} ({Mathf.RoundToInt(pct * 100)}%)";
             _progressFill.anchorMax = new Vector2(pct, 1f);
+
+            if (_nextDayBtnText != null)
+                _nextDayBtnText.text = $"Start Day {report.Day + 1} (Sleep to Dawn)";
 
             _root.SetActive(true);
             if (PlayerController.Instance != null)
@@ -177,7 +222,7 @@ namespace ChaiThela.Sprint1
             ProceduralAudioBank.Instance?.PlayCoin();
         }
 
-        public void HideAndContinue()
+        public void HideAndStartNextDay()
         {
             if (_root != null) _root.SetActive(false);
             if (PlayerController.Instance != null)
@@ -191,7 +236,12 @@ namespace ChaiThela.Sprint1
                 Cursor.visible = false;
             }
             ProceduralAudioBank.Instance?.PlayClick();
+
+            AmbientNpcSpawner.Instance?.ClearQueueGracefully();
+            TimeCycleController.Instance?.StartNextDay();
             OnStartNextDayClicked?.Invoke();
         }
+
+        public void HideAndContinue() => HideAndStartNextDay();
     }
 }

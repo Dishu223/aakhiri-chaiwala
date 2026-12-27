@@ -38,7 +38,27 @@ namespace ChaiThela.Gameplay
         private void Awake()
         {
             Instance = this;
-            _spillMat = GamePalette.MakeToon("Mat_ChaiSpill", GamePalette.ChaiBrew, 0.05f, 0.35f, 0f);
+            Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Simple Lit") ?? Shader.Find("Standard");
+            if (litShader != null)
+            {
+                _spillMat = new Material(litShader) { name = "Mat_ChaiSpill_Glossy" };
+                Color spillCol = new Color(GamePalette.ChaiBrew.r, GamePalette.ChaiBrew.g, GamePalette.ChaiBrew.b, 0.90f);
+                if (_spillMat.HasProperty("_Surface")) _spillMat.SetFloat("_Surface", 1f);
+                if (_spillMat.HasProperty("_Blend")) _spillMat.SetFloat("_Blend", 0f);
+                if (_spillMat.HasProperty("_SrcBlend")) _spillMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (_spillMat.HasProperty("_DstBlend")) _spillMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (_spillMat.HasProperty("_ZWrite")) _spillMat.SetInt("_ZWrite", 0);
+                _spillMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                _spillMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                if (_spillMat.HasProperty("_BaseColor")) _spillMat.SetColor("_BaseColor", spillCol);
+                if (_spillMat.HasProperty("_Color")) _spillMat.SetColor("_Color", spillCol);
+                if (_spillMat.HasProperty("_Smoothness")) _spillMat.SetFloat("_Smoothness", 0.94f);
+                if (_spillMat.HasProperty("_Metallic")) _spillMat.SetFloat("_Metallic", 0.10f);
+            }
+            else
+            {
+                _spillMat = GamePalette.MakeToon("Mat_ChaiSpill", GamePalette.ChaiBrew, 0.05f, 0.35f, 0f);
+            }
             _litterMat = GamePalette.MakeToon("Mat_LitterCup", GamePalette.UiParchmentDark, 0.12f, 0.05f, 0.002f);
             _cupMesh = ProceduralMeshFactory.CreatePaperCupMesh();
         }

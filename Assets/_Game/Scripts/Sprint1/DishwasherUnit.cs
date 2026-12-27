@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 using ChaiThela.Audio;
 using ChaiThela.Core;
 using ChaiThela.Domain;
 using ChaiThela.Gameplay;
+using ChaiThela.Systemic.Plates;
 using ChaiThela.UI;
 
 namespace ChaiThela.Sprint1
@@ -16,8 +18,8 @@ namespace ChaiThela.Sprint1
 
     /// <summary>
     /// #48: Countertop/under-thela Dishwasher unit.
-    /// Holds dirty cups, washes on a timer scaled by SpeedLevel (1..5, upgradeable with [RMB] for INR),
-    /// and dispenses clean cups ready to grab with [E].
+    /// Holds dirty cups AND PlainPlateItems, washes on a timer scaled by SpeedLevel (1..5),
+    /// and dispenses sparkling clean cups & plates ready to grab with [E].
     /// </summary>
     public class DishwasherUnit : MonoBehaviour, IInteractable
     {
@@ -33,9 +35,14 @@ namespace ChaiThela.Sprint1
         public int SpeedLevel => speedLevel;
         public int DirtyCupCount { get; private set; }
         public int CleanCupCount { get; private set; }
-        public bool IsWashing => DirtyCupCount > 0;
+        public int DirtyPlateCount => _washingPlates.Count;
+        public int CleanPlateCount => _cleanPlates.Count;
+        public int TotalUsedSlots => DirtyCupCount + CleanCupCount + _washingPlates.Count + _cleanPlates.Count;
+        public bool IsWashing => DirtyCupCount > 0 || _washingPlates.Count > 0;
         public float WashProgress01 => IsWashing ? Mathf.Clamp01(_washTimer / GetSecondsPerCup()) : 0f;
 
+        private readonly List<PlainPlateItem> _washingPlates = new List<PlainPlateItem>();
+        private readonly List<PlainPlateItem> _cleanPlates = new List<PlainPlateItem>();
         private float _washTimer;
 
         public string PromptTitle => $"Dishwasher ({unitSize} · Lv.{speedLevel})";
@@ -43,11 +50,13 @@ namespace ChaiThela.Sprint1
         {
             get
             {
+                if (_cleanPlates.Count > 0)
+                    return $"[E] Grab {_cleanPlates.Count} Clean Plate(s) · [RMB] {GetUpgradePrompt()}";
                 if (CleanCupCount > 0)
                     return $"[E] Grab {CleanCupCount} Clean Cups · [RMB] {GetUpgradePrompt()}";
-                if (DirtyCupCount > 0)
-                    return $"Washing {DirtyCupCount} ({Mathf.RoundToInt(WashProgress01 * 100)}%) · [RMB] {GetUpgradePrompt()}";
-                return $"[E] Load Dirty Cup (0/{Capacity}) · [RMB] {GetUpgradePrompt()}";
+                if (IsWashing)
+                    return $"Washing {DirtyCupCount + _washingPlates.Count} ({Mathf.RoundToInt(WashProgress01 * 100)}%) · [RMB] {GetUpgradePrompt()}";
+                return $"[E] Load Dirty Cup/Plate ({TotalUsedSlots}/{Capacity}) · [RMB] {GetUpgradePrompt()}";
             }
         }
 
@@ -59,22 +68,39 @@ namespace ChaiThela.Sprint1
 
         private void Update()
         {
-            if (DirtyCupCount <= 0) return;
+            if (!IsWashing) return;
 
             _washTimer += Time.deltaTime;
             float needed = GetSecondsPerCup();
             if (_washTimer >= needed)
             {
                 _washTimer -= needed;
-                DirtyCupCount--;
-                CleanCupCount++;
-                ProceduralAudioBank.Instance?.PlayClink();
-                RefreshCleanCupVisuals();
 
-                if (DirtyCupCount == 0)
+                if (_washingPlates.Count > 0)
+                {
+                    var plate = _washingPlates[0];
+                    _washingPlates.RemoveAt(0);
+                    if (plate != null)
+                    {
+                        plate.RunDishwasherClean();
+                        _cleanPlates.Add(plate);
+                    }
+                    ProceduralAudioBank.Instance?.PlayClink();
+                }
+                else if (DirtyCupCount > 0)
+                {
+                    DirtyCupCount--;
+                    CleanCupCount++;
+                    ProceduralAudioBank.Instance?.PlayClink();
+                    RefreshCleanCupVisuals();
+                }
+
+                if (!IsWashing)
                 {
                     _washTimer = 0f;
-                    EconomyDomain.Instance?.RaiseToast($"Dishwasher done! {CleanCupCount} sparkling cups ready.", GamePalette.UiSage);
+                    EconomyDomain.Instance?.RaiseToast(
+                        $"Dishwasher done! {CleanCupCount} cup(s) & {_cleanPlates.Count} plate(s) sparkling clean.",
+                        GamePalette.UiSage);
                 }
             }
         }
@@ -83,20 +109,49 @@ namespace ChaiThela.Sprint1
 
         public void OnPrimaryInteract(PlayerInteractor interactor)
         {
+            if (_cleanPlates.Count > 0)
+            {
+                TakeCleanPlate(interactor);
+                return;
+            }
+
             if (CleanCupCount > 0)
             {
                 TakeCleanCups();
                 return;
             }
 
-            if (DirtyCupCount + CleanCupCount >= Capacity)
+            if (TotalUsedSlots >= Capacity)
             {
                 EconomyDomain.Instance?.RaiseToast("Dishwasher is full! Wait for wash cycle.", GamePalette.UiBrass);
                 return;
             }
 
-            // Require holding an empty/dirty cup or plate — never run empty-handed!
             var held = interactor != null ? interactor.ActiveHeld : null;
+
+            // Load PlainPlateItem (reject if stacked OR carrying vessels so cups don't get trapped inside!)
+            if (held is PlainPlateItem heldPlate)
+            {
+                if (heldPlate.PlateStackCount > 1)
+                {
+                    EconomyDomain.Instance?.RaiseToast("Load one plate at a time (unstack with [RMB])!", GamePalette.UiBrass);
+                    return;
+                }
+                if (heldPlate.CarriedVesselCount > 0)
+                {
+                    ProceduralAudioBank.Instance?.PlayBad();
+                    EconomyDomain.Instance?.RaiseToast("Remove cups/katoris off the plate ([RMB]) before washing!", GamePalette.UiVermilion);
+                    return;
+                }
+                interactor.DetachActiveForPlacement();
+                heldPlate.gameObject.SetActive(false);
+                heldPlate.transform.SetParent(transform, false);
+                _washingPlates.Add(heldPlate);
+                ProceduralAudioBank.Instance?.PlayPour();
+                EconomyDomain.Instance?.RaiseToast($"Loaded {heldPlate.DisplayName} into Dishwasher!", GamePalette.UiBrass);
+                return;
+            }
+
             var heldCup = held != null ? held.GetComponent<CupItem>() : null;
             if (heldCup == null || heldCup.IsFilled)
             {
@@ -105,7 +160,7 @@ namespace ChaiThela.Sprint1
                 return;
             }
 
-            int loadCount = Mathf.Min(heldCup.StackCount, Capacity - (DirtyCupCount + CleanCupCount));
+            int loadCount = Mathf.Min(heldCup.StackCount, Capacity - TotalUsedSlots);
             if (loadCount > 0 && AddDirtyCup(loadCount))
             {
                 if (loadCount >= heldCup.StackCount)
@@ -120,9 +175,29 @@ namespace ChaiThela.Sprint1
             TryUpgradeSpeed();
         }
 
+        private void TakeCleanPlate(PlayerInteractor interactor)
+        {
+            if (_cleanPlates.Count == 0) return;
+            var plate = _cleanPlates[_cleanPlates.Count - 1];
+            _cleanPlates.RemoveAt(_cleanPlates.Count - 1);
+            if (plate == null) return;
+
+            plate.transform.SetParent(null, true);
+            plate.transform.position = transform.position + Vector3.up * 0.72f;
+            plate.gameObject.SetActive(true);
+
+            var rb = plate.GetComponent<Rigidbody>();
+            if (rb != null) rb.isKinematic = false;
+
+            if (interactor != null && interactor.FindFreeHand() != -1)
+                interactor.Grab(plate);
+
+            ProceduralAudioBank.Instance?.PlayClink();
+            EconomyDomain.Instance?.RaiseToast($"Took sparkling clean {plate.DisplayName}!", GamePalette.UiSage);
+        }
+
         public float GetSecondsPerCup()
         {
-            // Lv.1 = 100%, Lv.5 = ~38% wash time
             float mult = Mathf.Lerp(1.0f, 0.38f, (speedLevel - 1) / 4f);
             return Mathf.Max(0.8f, baseSecondsPerCup * mult);
         }
@@ -135,7 +210,7 @@ namespace ChaiThela.Sprint1
 
         public bool AddDirtyCup(int amount = 1)
         {
-            int space = Capacity - (DirtyCupCount + CleanCupCount);
+            int space = Capacity - TotalUsedSlots;
             if (space <= 0)
             {
                 EconomyDomain.Instance?.RaiseToast($"Dishwasher full ({Capacity}/{Capacity})!", GamePalette.UiVermilion);

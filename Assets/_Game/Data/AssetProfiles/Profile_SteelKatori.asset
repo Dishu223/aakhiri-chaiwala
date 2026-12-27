@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11bf8886e66b19d4e8c6f00a2c5bcbbb, type: 3}
+  m_Name: Profile_SteelKatori
+  m_EditorClassIdentifier: Assembly-CSharp::ChaiThela.Systemic.Foundation.AssetItemProfileSO
+  AssetId: steel_katori
+  DisplayName: Steel Katori (150ml)
+  Kind: 9
+  ShopPriceINR: 30
+  IsConsumable: 0
+  DimensionsMm: {x: 98, y: 46, z: 98}
+  RimDiameterMm: 98
+  AutoNormalizeScaleOnAwake: 1
+  NonUniformScaleNormalize: 0
+  CapacityMl: 150
+  StandardPortionMl: 100
+  AcceptedMatter: 31
+  CanCarryOtherItems: 0
+  CarrierMaxSlots: 0
+  CarrierRadiusM: 0.02
+  CarrierSurfaceTopOffsetM: 0.015
+  StackTag: steel_katori
+  MaxStackCount: 8
+  StackVerticalStepM: 0.018
+  CanActAsLid: 1
+  AcceptsLidCover: 1
+  IsHeatSafe: 0
+  IsFridgeSafe: 1
+  IsInsulated: 0
+  InitialTempC: 26
+  MaterialKind: 0
+  IsDisposable: 0
+  ShatterImpulseThreshold: 4.2
+  StorageUnits: 2
+  IsStorageBox: 0
+  BoxMaxUnits: 0

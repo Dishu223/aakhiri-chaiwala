@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Game/Scenes/AakhiriChai_MainClean.unity
+    guid: 4a77baed37cf4ae4fb0568901aa5ae09
+  - enabled: 1
     path: Assets/_Game/Scenes/ChaiThelaPrototype.unity
     guid: ebd70df95eea99546948e013441bca9e
   m_configObjects:

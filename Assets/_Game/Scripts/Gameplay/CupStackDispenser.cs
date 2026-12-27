@@ -9,6 +9,7 @@ namespace ChaiThela.Gameplay
     /// <summary>
     /// Cup stack dispenser whose visible cup count mirrors ACTUAL EconomyDomain stock in real time
     /// (0 stock = 0 cups shown on the thela!).
+    /// Phase 4: Exposes RefillPulse() for SupplyDeliveryCrate unpack animations.
     /// [E] = pick up 1 cup · Tap [R] = whole stack (up to 6) · Hold [R] = choose exact count!
     /// </summary>
     public class CupStackDispenser : MonoBehaviour, IInteractable
@@ -45,14 +46,18 @@ namespace ChaiThela.Gameplay
                 EconomyDomain.Instance.OnEconomyChanged -= RefreshVisualStock;
         }
 
+        public void RefillPulse()
+        {
+            RefreshVisualStock();
+            Effects.ProceduralAnimDirector.PlaySnapBounce(transform);
+        }
+
         public void RefreshVisualStock()
         {
-            // Clear existing children created dynamically (leave non-visual components intact)
             for (int i = _visualCups.Count - 1; i >= 0; i--)
                 if (_visualCups[i] != null) Destroy(_visualCups[i]);
             _visualCups.Clear();
 
-            // Also remove static pre-baked Stack_* placeholders if present so stock count is 100% honest!
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 var ch = transform.GetChild(i);
@@ -221,7 +226,6 @@ namespace ChaiThela.Gameplay
             int take = Mathf.Clamp(requested, 1, maxCanTake);
             EconomyDomain.Instance?.AddCups(Type, -take);
 
-            // Stack onto existing matching hand stack if present
             for (int h = 0; h < 2; h++)
             {
                 var existing = interactor.GetHand(h) as CupItem;

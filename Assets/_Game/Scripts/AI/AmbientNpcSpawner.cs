@@ -49,7 +49,6 @@ namespace ChaiThela.Gameplay
             if (_waypointCooldown > 0f)
                 _waypointCooldown -= Time.deltaTime;
 
-            // Stuck / oscillation guard: if blocked or sliding in place for >1.4s, smoothly advance!
             _stuckTimer += Time.deltaTime;
             if (_stuckTimer >= 1.4f)
             {
@@ -63,8 +62,6 @@ namespace ChaiThela.Gameplay
                 _stuckTimer = 0f;
             }
 
-            // Use TRUE horizontal distance instead of NavMeshAgent.remainingDistance (which can transiently
-            // report ~0.03m while 35m away, flipping waypoints back and forth like a pendulum!).
             Vector2 posXZ = new Vector2(transform.position.x, transform.position.z);
             Vector2 wpXZ = new Vector2(Waypoints[_index].x, Waypoints[_index].z);
             if (_waypointCooldown <= 0f && Vector2.Distance(posXZ, wpXZ) <= 1.35f)
@@ -118,14 +115,98 @@ namespace ChaiThela.Gameplay
             "Priya", "Anita Didi", "Neha", "Meenakshi", "Sunita Aunty", "Kavita", "Pooja", "Ananya", "Rekha Didi", "Divya"
         };
 
-        private static readonly string[] Requests =
+        private struct OrderPreset
         {
-            "Ek cutting kadak dena bhaiya!",
-            "Adrak wali chai, kam cheeni please.",
-            "Kulhad masala chai, garam-garam!",
-            "Elaichi chai jaldi, train aa rahi hai.",
-            "Kali mirch + adrak, gala kharab hai!",
-            "Gud wali adrak chai, no sugar please!"
+            public CupType Cup;
+            public bool WantsAdrak;
+            public bool WantsElaichi;
+            public bool WantsKaliMirch;
+            public bool WantsGud;
+            public bool LessSugar;
+            public int BasePriceINR;
+            public string RequestLine;
+        }
+
+        private static readonly OrderPreset[] AllPresets =
+        {
+            // === TIER 1 STARTER PRESETS (Water, Milk, Patti, Sugar, Adrak, CuttingGlass, Kulhad) ===
+            new OrderPreset
+            {
+                Cup = CupType.CuttingGlass,
+                WantsAdrak = true,
+                BasePriceINR = 15,
+                RequestLine = "Ek cutting kadak adrak dena bhaiya!"
+            },
+            new OrderPreset
+            {
+                Cup = CupType.CuttingGlass,
+                WantsAdrak = true,
+                LessSugar = true,
+                BasePriceINR = 15,
+                RequestLine = "Adrak wali chai, kam cheeni please."
+            },
+            new OrderPreset
+            {
+                Cup = CupType.Kulhad,
+                WantsAdrak = false,
+                BasePriceINR = 20,
+                RequestLine = "Ek garam kulhad kadak chai dena!"
+            },
+            new OrderPreset
+            {
+                Cup = CupType.Kulhad,
+                WantsAdrak = true,
+                BasePriceINR = 20,
+                RequestLine = "Kulhad adrak chai, garam-garam!"
+            },
+            new OrderPreset
+            {
+                Cup = CupType.CuttingGlass,
+                WantsAdrak = false,
+                BasePriceINR = 12,
+                RequestLine = "Ek plain cutting chai jaldi bhaiya!"
+            },
+
+            // === UNLOCKABLE PRESETS (Phase 4 unlocks Paper, Elaichi, KaliMirch, Gud) ===
+            new OrderPreset
+            {
+                Cup = CupType.Paper,
+                WantsAdrak = true,
+                LessSugar = true,
+                BasePriceINR = 15,
+                RequestLine = "Paper cup adrak chai, kam cheeni."
+            },
+            new OrderPreset
+            {
+                Cup = CupType.Kulhad,
+                WantsAdrak = true,
+                WantsElaichi = true,
+                BasePriceINR = 25,
+                RequestLine = "Kulhad masala chai, adrak-elaichi!"
+            },
+            new OrderPreset
+            {
+                Cup = CupType.CuttingGlass,
+                WantsElaichi = true,
+                BasePriceINR = 20,
+                RequestLine = "Elaichi chai jaldi, train aa rahi hai."
+            },
+            new OrderPreset
+            {
+                Cup = CupType.Kulhad,
+                WantsAdrak = true,
+                WantsKaliMirch = true,
+                BasePriceINR = 25,
+                RequestLine = "Kali mirch + adrak, gala kharab hai!"
+            },
+            new OrderPreset
+            {
+                Cup = CupType.Kulhad,
+                WantsAdrak = true,
+                WantsGud = true,
+                BasePriceINR = 25,
+                RequestLine = "Gud wali adrak chai, no sugar please!"
+            }
         };
 
         private void Awake()
@@ -143,7 +224,6 @@ namespace ChaiThela.Gameplay
 
         private void SpawnAmbientWalkers()
         {
-            // Route pedestrian loops cleanly around sidewalks/roads WITHOUT walking through the thela, Chhotu, dustbin, or dishwasher!
             Vector3[] loopA =
             {
                 new Vector3(-18, 0, 6.2f), new Vector3(18, 0, 6.2f),
@@ -201,6 +281,10 @@ namespace ChaiThela.Gameplay
         {
             if (ActiveCustomers.Count >= MaxActiveCustomers) return;
 
+            // Pause spawning during Night Close
+            if (TimeCycleController.Instance != null && TimeCycleController.Instance.CurrentPhase == DayPhase.NightClose)
+                return;
+
             float demand = TimeCycleController.Instance != null ? TimeCycleController.Instance.GetCustomerDemandMultiplier() : 1f;
             float attract = EconomyDomain.Instance != null ? EconomyDomain.Instance.GetAttractivenessNormalized() : 0.6f;
             float priceMult = ChaiThela.Sprint1.DynamicPricingDomain.Instance != null ? ChaiThela.Sprint1.DynamicPricingDomain.Instance.GetArrivalMultiplier() : 1f;
@@ -214,27 +298,34 @@ namespace ChaiThela.Gameplay
             }
         }
 
+        public void ClearQueueGracefully()
+        {
+            var copy = new List<CustomerAgent>(ActiveCustomers);
+            for (int i = 0; i < copy.Count; i++)
+            {
+                if (copy[i] != null)
+                    copy[i].ForceDismissGracefully();
+            }
+            ActiveCustomers.Clear();
+            _spawnTimer = 4.0f;
+            OnOrdersUpdated?.Invoke();
+        }
+
         public void SpawnCustomer(bool immediate)
         {
             if (Stall == null || ActiveCustomers.Count >= MaxActiveCustomers) return;
 
             int slot = ActiveCustomers.Count;
-            Vector3 stallFront = Stall.transform.position + Stall.transform.forward * 2.05f;
-            Vector3 waitSpot = stallFront + Stall.transform.right * ((slot - 1) * 1.20f);
-            float sideSign = (slot % 2 == 0) ? 1f : -1f;
+            Vector3 stallFront = Stall.transform.position + Stall.transform.forward * 1.95f;
+            Vector3 waitSpot = stallFront + Stall.transform.right * ((slot - 1) * 1.15f);
             Vector3 spawnPos = immediate
-                ? waitSpot + Stall.transform.forward * 2.4f
-                : stallFront + Stall.transform.forward * 2.2f + Stall.transform.right * (sideSign * 10.5f);
-            Vector3 exitSpot = stallFront + Stall.transform.forward * 3.0f + Stall.transform.right * (-sideSign * 16f);
+                ? waitSpot + Stall.transform.forward * 2.2f
+                : stallFront + Stall.transform.right * (UnityEngine.Random.value < 0.5f ? -18f : 18f);
+            Vector3 exitSpot = stallFront + Stall.transform.right * (UnityEngine.Random.value < 0.5f ? 22f : -22f);
 
-            if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 6f, NavMesh.AllAreas)) waitSpot = hitW.position;
-            if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hitS, 10f, NavMesh.AllAreas))
-                spawnPos = hitS.position;
-            else if (NavMesh.SamplePosition(waitSpot + Stall.transform.forward * 3.5f, out NavMeshHit hitFallback, 8f, NavMesh.AllAreas))
-                spawnPos = hitFallback.position;
-            else
-                spawnPos = waitSpot + Stall.transform.forward * 2.5f;
-            if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 10f, NavMesh.AllAreas)) exitSpot = hitE.position;
+            if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hitS, 6f, NavMesh.AllAreas)) spawnPos = hitS.position;
+            if (NavMesh.SamplePosition(waitSpot, out NavMeshHit hitW, 4f, NavMesh.AllAreas)) waitSpot = hitW.position;
+            if (NavMesh.SamplePosition(exitSpot, out NavMeshHit hitE, 6f, NavMesh.AllAreas)) exitSpot = hitE.position;
 
             string[] maleKeys =
             {
@@ -286,11 +377,38 @@ namespace ChaiThela.Gameplay
             OnOrdersUpdated?.Invoke();
         }
 
+        private static bool IsPresetAllowed(OrderPreset preset, EconomyDomain econ)
+        {
+            if (econ == null)
+            {
+                // Safe Day-1 fallback if EconomyDomain isn't ready yet
+                return !preset.WantsElaichi && !preset.WantsKaliMirch && !preset.WantsGud && preset.Cup != CupType.Paper;
+            }
+
+            if (!econ.IsCupUnlocked(preset.Cup)) return false;
+            if (preset.WantsAdrak && !econ.IsIngredientUnlocked(IngredientId.Adrak)) return false;
+            if (preset.WantsElaichi && !econ.IsIngredientUnlocked(IngredientId.Elaichi)) return false;
+            if (preset.WantsKaliMirch && !econ.IsIngredientUnlocked(IngredientId.KaliMirch)) return false;
+            if (preset.WantsGud && !econ.IsIngredientUnlocked(IngredientId.Gud)) return false;
+
+            return true;
+        }
+
         private CustomerOrder CreateRandomOrder(bool isFemale)
         {
-            int preset = UnityEngine.Random.Range(0, 6);
+            var econ = EconomyDomain.Instance;
+            var eligible = new List<OrderPreset>();
+            for (int i = 0; i < AllPresets.Length; i++)
+            {
+                if (IsPresetAllowed(AllPresets[i], econ))
+                    eligible.Add(AllPresets[i]);
+            }
+
+            OrderPreset chosenPreset = eligible.Count > 0
+                ? eligible[UnityEngine.Random.Range(0, eligible.Count)]
+                : AllPresets[0]; // guaranteed starter cutting chai fallback
+
             string[] pool = isFemale ? FemaleNames : MaleNames;
-            // Pick a unique gender-matched name not currently used by another active customer
             string chosenName = pool[UnityEngine.Random.Range(0, pool.Length)];
             for (int tries = 0; tries < 12; tries++)
             {
@@ -302,53 +420,35 @@ namespace ChaiThela.Gameplay
                 chosenName = pool[UnityEngine.Random.Range(0, pool.Length)];
             }
 
-            float waitSec = UnityEngine.Random.Range(180f, 300f); // 3 to 5 minutes!
+            // Dynamic rush-aware patience curve (gives Morning/Evening Rush real arcade tension!)
+            string phase = TimeCycleController.Instance != null ? TimeCycleController.Instance.GetPhaseLabel() : "";
+            float waitSec = (phase.Contains("Evening") || phase.Contains("Golden Dusk")) ? UnityEngine.Random.Range(65f, 95f)
+                          : phase.Contains("Morning Rush") ? UnityEngine.Random.Range(75f, 105f)
+                          : phase.Contains("Night") ? UnityEngine.Random.Range(120f, 160f)
+                          : UnityEngine.Random.Range(95f, 130f);
             var order = new CustomerOrder
             {
                 OrderId = _nextOrderId++,
                 CustomerName = chosenName,
-                RequestLine = Requests[preset],
+                RequestLine = chosenPreset.RequestLine,
+                PreferredCup = chosenPreset.Cup,
+                WantsAdrak = chosenPreset.WantsAdrak,
+                WantsElaichi = chosenPreset.WantsElaichi,
+                WantsKaliMirch = chosenPreset.WantsKaliMirch,
+                WantsGud = chosenPreset.WantsGud,
+                LessSugar = chosenPreset.LessSugar,
+                BasePriceINR = (ChaiThela.Sprint1.DynamicPricingDomain.Instance != null)
+                    ? ChaiThela.Sprint1.DynamicPricingDomain.Instance.GetPrice(
+                        chosenPreset.Cup == CupType.Kulhad
+                            ? ChaiThela.Sprint1.MenuPriceItem.KulhadChai
+                            : ChaiThela.Sprint1.MenuPriceItem.CuttingChai)
+                        + (chosenPreset.WantsElaichi && chosenPreset.Cup != CupType.Kulhad ? 5 : 0)
+                    : chosenPreset.BasePriceINR,
                 PatienceSeconds = waitSec,
-                RemainingSeconds = waitSec
+                RemainingSeconds = waitSec,
+                PreferredPayment = UnityEngine.Random.value < 0.55f ? PaymentMethod.UPI : PaymentMethod.Cash
             };
 
-            switch (preset)
-            {
-                case 0:
-                    order.PreferredCup = CupType.CuttingGlass;
-                    order.WantsAdrak = true;
-                    order.BasePriceINR = 15;
-                    break;
-                case 1:
-                    order.PreferredCup = CupType.Paper;
-                    order.WantsAdrak = true;
-                    order.LessSugar = true;
-                    order.BasePriceINR = 15;
-                    break;
-                case 2:
-                    order.PreferredCup = CupType.Kulhad;
-                    order.WantsAdrak = true;
-                    order.WantsElaichi = true;
-                    order.BasePriceINR = 25;
-                    break;
-                case 3:
-                    order.PreferredCup = CupType.CuttingGlass;
-                    order.WantsElaichi = true;
-                    order.BasePriceINR = 20;
-                    break;
-                case 4:
-                    order.PreferredCup = CupType.Kulhad;
-                    order.WantsAdrak = true;
-                    order.WantsKaliMirch = true;
-                    order.BasePriceINR = 25;
-                    break;
-                default:
-                    order.PreferredCup = CupType.Kulhad;
-                    order.WantsAdrak = true;
-                    order.WantsGud = true;
-                    order.BasePriceINR = 25;
-                    break;
-            }
             return order;
         }
     }
